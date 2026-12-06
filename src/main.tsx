@@ -1,0 +1,9 @@
+import ReactDOM from 'react-dom/client'
+import '@fontsource/barlow-condensed/latin-600.css'
+import '@fontsource/barlow-condensed/latin-700.css'
+import '@fontsource/barlow-condensed/latin-800-italic.css'
+import '@fontsource/barlow-condensed/latin-900-italic.css'
+import '@fontsource/ibm-plex-mono/latin-500.css'
+import App from './ui/App'
+import './ui/style.css'
+ReactDOM.createRoot(document.getElementById('root')!).render(<App />)
