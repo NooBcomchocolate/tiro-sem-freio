@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { QueryFilterFlags } from '@dimforge/rapier3d-compat'
 import { gameConfig, type Quality } from '../config/game'
 import type { Arena } from '../world/arenas/contracts'
 import type { CapsuleWorld } from '../physics/CapsuleWorld'
@@ -12,6 +13,8 @@ export class ArenaRenderer {
     gameConfig.render.far,
   )
   readonly gl: T.WebGLRenderer
+  readonly viewmodel = new T.Scene()
+  private viewCamera = new T.PerspectiveCamera(53, 1, 0.025, 8)
   private stage: Scenery
   private quality: Quality = 'Média'
   private observer: ResizeObserver
@@ -55,7 +58,8 @@ export class ArenaRenderer {
       ),
     )
     this.gl.setSize(w, h, false)
-    this.camera.aspect = w / h
+    this.viewCamera.aspect = this.camera.aspect = w / h
+    this.viewCamera.updateProjectionMatrix()
     this.camera.updateProjectionMatrix()
   }
   menuCamera() {
@@ -99,7 +103,7 @@ export class ArenaRenderer {
       this.normals.renderOrder = 9
       this.scene.add(this.debugLines, this.normals)
     }
-    const buffers = physics.world.debugRender()
+    const buffers = physics.world.debugRender(QueryFilterFlags.EXCLUDE_SENSORS)
     const lines = this.debugLines,
       normal = this.normals!
     lines.visible = normal.visible = true
@@ -134,9 +138,15 @@ export class ArenaRenderer {
       new T.Float32BufferAttribute(coords, 3),
     )
   }
-  draw() {
+  draw(showWeapon = false) {
     if (this.countObjects) this.objects = 0
     this.gl.render(this.scene, this.camera)
+    if (showWeapon) {
+      this.gl.autoClear = false
+      this.gl.clearDepth()
+      this.gl.render(this.viewmodel, this.viewCamera)
+      this.gl.autoClear = true
+    }
   }
   dispose() {
     this.observer.disconnect()
@@ -144,6 +154,8 @@ export class ArenaRenderer {
     this.normals?.geometry.dispose()
     this.debugMaterials.forEach((m) => m.dispose())
     this.stage.dispose()
+    this.scene.clear()
+    this.viewmodel.clear()
     this.gl.dispose()
   }
 }

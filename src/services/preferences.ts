@@ -7,6 +7,17 @@ export interface Preferences {
   volume: number
   quality: Quality
   debug: boolean
+  adsSensitivity: number
+  aimAssist: boolean
+  cameraKick: number
+  shake: number
+  combatPulse: number
+  hitstop: boolean
+  damageNumbers: boolean
+  debugRays: boolean
+  debugHitboxes: boolean
+  debugWeakPoints: boolean
+  debugPenetration: boolean
 }
 export const defaults: Preferences = {
   sensitivity: 1,
@@ -15,6 +26,17 @@ export const defaults: Preferences = {
   volume: 0.55,
   quality: 'Média',
   debug: gameConfig.debug.enabled,
+  adsSensitivity: 0.5,
+  aimAssist: true,
+  cameraKick: 0.65,
+  shake: 0.45,
+  combatPulse: 0.65,
+  hitstop: true,
+  damageNumbers: true,
+  debugRays: false,
+  debugHitboxes: false,
+  debugWeakPoints: false,
+  debugPenetration: false,
 }
 const key = 'tsf.preferences.v1'
 export function parsePreferences(raw: string | null): Preferences {
@@ -26,7 +48,15 @@ export function parsePreferences(raw: string | null): Preferences {
     /* A damaged record uses defaults. */
   }
   const number = (
-    field: 'sensitivity' | 'fov' | 'effects' | 'volume',
+    field:
+      | 'sensitivity'
+      | 'fov'
+      | 'effects'
+      | 'volume'
+      | 'adsSensitivity'
+      | 'cameraKick'
+      | 'shake'
+      | 'combatPulse',
     min: number,
     max: number,
   ) => {
@@ -45,6 +75,17 @@ export function parsePreferences(raw: string | null): Preferences {
         ? data.quality
         : defaults.quality,
     debug: data.debug === true,
+    adsSensitivity: number('adsSensitivity', 0.15, 1.5),
+    aimAssist: data.aimAssist !== false,
+    cameraKick: number('cameraKick', 0, 1),
+    shake: number('shake', 0, 1),
+    combatPulse: number('combatPulse', 0, 1),
+    hitstop: data.hitstop !== false,
+    damageNumbers: data.damageNumbers !== false,
+    debugRays: data.debugRays === true,
+    debugHitboxes: data.debugHitboxes === true,
+    debugWeakPoints: data.debugWeakPoints === true,
+    debugPenetration: data.debugPenetration === true,
   }
 }
 export function readPreferences() {

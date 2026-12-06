@@ -83,7 +83,7 @@ export function Icon({ name, size = 20 }: { name: Glyph; size?: number }) {
 }
 export function Brand() {
   return (
-    <div className="brand" aria-label="Tiro Sem Freio">
+    <div className="brand" aria-label="TIRO SEM FREIO">
       <svg
         width="41"
         height="31"

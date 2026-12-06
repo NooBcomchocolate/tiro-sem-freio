@@ -1,3 +1,4 @@
+import { solarTargets } from '../targets/definitions'
 import { structures, towerX } from './solarStructures'
 import { vec } from '../../shared/math'
 import type { Block, Arena, Finish } from './contracts'
@@ -62,6 +63,7 @@ export const solarYard: Arena = {
   name: 'Pátio Solar',
   spawn: vec(0, 0.028, 21),
   blocks: [...blocks, ...structures()],
+  targets: solarTargets,
   pads: [
     {
       id: 'P-01',

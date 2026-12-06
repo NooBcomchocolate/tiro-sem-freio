@@ -1,14 +1,12 @@
 import type { EventBus } from '../core/events'
-import type { Preferences } from '../services/preferences'
+import type { AudioManager } from '../audio/AudioManager'
 export class Feedback {
-  private audio: AudioContext | null = null
   private off: (() => void)[] = []
-  private live = new Set<OscillatorNode>()
   private until = 0
   label = ''
   constructor(
     events: EventBus,
-    private prefs: () => Preferences,
+    private audio: AudioManager,
     onLand: (n: number) => void,
   ) {
     const pulse = (name: string, from: number, to: number, length: number) => {
@@ -47,36 +45,8 @@ export class Feedback {
       ),
     )
   }
-  unlock() {
-    try {
-      this.audio ??= new AudioContext()
-      void this.audio.resume().catch(() => {})
-    } catch {
-      /* Silent play is supported. */
-    }
-  }
-  private tone(from: number, to: number, length: number) {
-    const a = this.audio,
-      volume = this.prefs().volume
-    if (!a || volume <= 0 || a.state !== 'running') return
-    const osc = a.createOscillator(),
-      gain = a.createGain(),
-      now = a.currentTime
-    osc.type = 'triangle'
-    osc.frequency.setValueAtTime(from, now)
-    osc.frequency.exponentialRampToValueAtTime(to, now + length)
-    gain.gain.setValueAtTime(0.0001, now)
-    gain.gain.exponentialRampToValueAtTime(volume * 0.15 + 0.0001, now + 0.008)
-    gain.gain.exponentialRampToValueAtTime(0.0001, now + length)
-    osc.connect(gain).connect(a.destination)
-    this.live.add(osc)
-    osc.onended = () => {
-      osc.disconnect()
-      gain.disconnect()
-      this.live.delete(osc)
-    }
-    osc.start(now)
-    osc.stop(now + length)
+  private tone(from: number, to: number, duration: number) {
+    this.audio.play({ from, to, duration })
   }
   tick(dt: number) {
     this.until -= dt
@@ -85,11 +55,8 @@ export class Feedback {
   reset() {
     this.label = ''
     this.until = 0
-    for (const osc of this.live) osc.stop()
   }
   dispose() {
     this.off.forEach((fn) => fn())
-    for (const osc of this.live) osc.stop()
-    void this.audio?.close().catch(() => {})
   }
 }

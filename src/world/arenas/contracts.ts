@@ -1,3 +1,4 @@
+import type { TargetDefinition } from '../targets/definitions'
 import type { Vec3 } from '../../shared/math'
 import type { PadImpulse } from '../../player/movement/contracts'
 export type Finish =
@@ -19,4 +20,5 @@ export interface Arena {
   spawn: Vec3
   blocks: Block[]
   pads: JumpPad[]
+  targets?: readonly TargetDefinition[]
 }

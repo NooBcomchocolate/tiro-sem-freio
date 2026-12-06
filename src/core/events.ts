@@ -1,5 +1,32 @@
+import type { DamageResult } from '../combat/damage/contracts'
+import type { ShotTrace } from '../combat/hitDetection/contracts'
+import type { ReloadResult } from '../combat/reload/ActiveReload'
 import type { Vec3 } from '../shared/math'
+interface WeaponEvent {
+  weaponId: string
+  time: number
+}
+interface ReloadEvent extends WeaponEvent {
+  ammo: number
+  progress: number
+  remaining: number
+  result: ReloadResult | null
+}
+
 export interface GameEvents {
+  WEAPON_FIRED: ShotTrace
+  WEAPON_DRY_FIRE: WeaponEvent & { ammo: number }
+  ADS_STARTED: WeaponEvent
+  ADS_ENDED: WeaponEvent
+  RELOAD_STARTED: ReloadEvent
+  RELOAD_PERFECT: ReloadEvent
+  RELOAD_GOOD: ReloadEvent
+  RELOAD_FAILED: ReloadEvent
+  RELOAD_COMPLETED: ReloadEvent
+  HIT_CONFIRMED: DamageResult
+  CRITICAL_HIT: DamageResult
+  DAMAGE_APPLIED: DamageResult
+  TARGET_ELIMINATED: DamageResult
   PLAYER_JUMPED: { kind: 'jump' | 'double' | 'hop' | 'bounce'; speed: number }
   PLAYER_LANDED: { speed: number }
   PLAYER_DASHED: { charges: number }

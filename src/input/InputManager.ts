@@ -13,6 +13,11 @@ export class ActionBuffer {
   release(a: Action) {
     if (this.held.delete(a)) this.up.add(a)
   }
+  cancel(a: Action) {
+    this.held.delete(a)
+    this.down.delete(a)
+    this.up.delete(a)
+  }
   sample() {
     const pressed = this.down,
       released = this.up
@@ -38,17 +43,26 @@ export interface MovementInput {
   crouch: boolean
   crouchPressed: boolean
 }
+export interface CombatInput {
+  fire: boolean
+  aim: boolean
+  reload: boolean
+}
+export type PlayerInput = MovementInput & Partial<CombatInput>
+
 export interface PlayerInputSource {
   start(): void
   stop(): void
-  read(yaw: number): MovementInput
+  read(yaw: number): PlayerInput
   dispose(): void
 }
 export class InputManager implements PlayerInputSource {
   private actions = new ActionBuffer()
   private abort = new AbortController()
   private fallback = false
-  private dragging = false
+  private dragButton: number | null = null
+  private dragDistance = 0
+  private dragFire = false
   active = false
   constructor(
     private canvas: HTMLCanvasElement,
@@ -87,26 +101,71 @@ export class InputManager implements PlayerInputSource {
     document.addEventListener(
       'mousemove',
       (e) => {
-        if (
-          this.active &&
-          (document.pointerLockElement === canvas ||
-            (this.fallback && this.dragging))
-        )
+        if (!this.active) return
+        if (document.pointerLockElement === canvas) {
           look(e.movementX, e.movementY)
+        } else if (this.fallback && this.dragButton !== null) {
+          this.dragDistance += Math.abs(e.movementX) + Math.abs(e.movementY)
+          look(e.movementX, e.movementY)
+        }
       },
       { signal },
     )
     canvas.addEventListener(
       'mousedown',
-      () => {
-        this.dragging = true
+      (e) => {
+        if (!this.active || (e.button !== 0 && e.button !== 2)) return
+        const action = gameConfig.input.buttons[e.button]
+        if (document.pointerLockElement === canvas) {
+          this.actions.press(action)
+        } else if (this.fallback) {
+          if (this.dragButton === null) {
+            this.dragButton = e.button
+            this.dragDistance = 0
+          }
+          if (action === 'Aim') this.actions.press(action)
+          else this.dragFire = true
+        }
+        e.preventDefault()
       },
       { signal },
     )
     window.addEventListener(
       'mouseup',
-      () => {
-        this.dragging = false
+      (e) => {
+        if (e.button !== 0 && e.button !== 2) return
+        const action = gameConfig.input.buttons[e.button]
+        if (this.dragButton === e.button) {
+          this.dragButton = null
+          if (
+            this.active &&
+            this.fallback &&
+            action === 'Fire' &&
+            this.dragFire &&
+            this.dragDistance < 4 &&
+            e.target === canvas
+          )
+            this.actions.press(action)
+        } else if (
+          this.active &&
+          this.fallback &&
+          this.dragButton === 2 &&
+          this.dragFire &&
+          action === 'Fire' &&
+          e.target === canvas
+        ) {
+          // A left click while the right button is used to aim.
+          this.actions.press(action)
+        }
+        if (action === 'Fire') this.dragFire = false
+        this.actions.release(action)
+      },
+      { signal },
+    )
+    canvas.addEventListener(
+      'contextmenu',
+      (e) => {
+        if (this.active) e.preventDefault()
       },
       { signal },
     )
@@ -116,6 +175,10 @@ export class InputManager implements PlayerInputSource {
         if (!this.active) return
         if (document.pointerLockElement === canvas) {
           this.fallback = false
+          this.dragButton = null
+          this.dragFire = false
+          this.actions.cancel('Fire')
+          this.actions.cancel('Aim')
           this.notice('')
         } else this.pause()
       },
@@ -163,16 +226,20 @@ export class InputManager implements PlayerInputSource {
   }
   stop() {
     this.active = false
-    this.dragging = false
+    this.dragButton = null
+    this.dragFire = false
     this.actions.clear()
     if (document.pointerLockElement === this.canvas) document.exitPointerLock()
   }
-  read(yaw: number): MovementInput {
+  read(yaw: number): PlayerInput {
     const { held, pressed } = this.actions.sample()
     const axis = unitXZ(
       Number(held.has('MoveRight')) - Number(held.has('MoveLeft')),
       Number(held.has('MoveBackward')) - Number(held.has('MoveForward')),
     )
+    const combatReady =
+      this.active &&
+      (this.fallback || document.pointerLockElement === this.canvas)
     const c = Math.cos(yaw),
       s = Math.sin(yaw)
     return {
@@ -182,6 +249,9 @@ export class InputManager implements PlayerInputSource {
       dash: pressed.has('Dash'),
       crouch: held.has('Crouch'),
       crouchPressed: pressed.has('Crouch'),
+      fire: combatReady && pressed.has('Fire'),
+      aim: combatReady && held.has('Aim'),
+      reload: combatReady && pressed.has('Reload'),
     }
   }
   dispose() {

@@ -1,3 +1,4 @@
+import { CombatHud } from './CombatHud'
 import type { Snapshot } from '../core/engine/GameEngine'
 import { Icon } from './Icons'
 export function Hud({ s, pause }: { s: Snapshot; pause: () => void }) {
@@ -15,7 +16,7 @@ export function Hud({ s, pause }: { s: Snapshot; pause: () => void }) {
       >
         <Icon name="pause" />
       </button>
-      <div className="reticle" />
+      {s.combat && <CombatHud combat={s.combat} />}
       <div className="ability">{s.ability}</div>
       <div className="telemetry">
         <strong>{s.speed.toFixed(1)}</strong>
@@ -54,6 +55,7 @@ export function Hud({ s, pause }: { s: Snapshot; pause: () => void }) {
               'Objetos ' + d.objects,
               '[ ]  Base ' + d.base.toFixed(1) + ' m/s',
               '− =  Gravidade ' + d.gravity.toFixed(1) + ' m/s²',
+              ...d.combat,
             ].join('\n')}
           </pre>
         </aside>

@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import type { GameEngine } from '../core/engine/GameEngine'
 import type { Preferences } from '../services/preferences'
 import type { Quality } from '../config/game'
+import type { WeaponDefinition } from '../config/combat'
 import { Icon } from './Icons'
 export function Settings({
   engine,
@@ -19,7 +20,15 @@ export function Settings({
     return () => d.close()
   }, [])
   const range = (
-    key: 'sensitivity' | 'fov' | 'effects' | 'volume',
+    key:
+      | 'sensitivity'
+      | 'fov'
+      | 'effects'
+      | 'volume'
+      | 'adsSensitivity'
+      | 'cameraKick'
+      | 'shake'
+      | 'combatPulse',
     label: string,
     min: number,
     max: number,
@@ -41,6 +50,61 @@ export function Settings({
       />
     </label>
   )
+  const toggle = (
+    key:
+      | 'aimAssist'
+      | 'damageNumbers'
+      | 'hitstop'
+      | 'debugRays'
+      | 'debugHitboxes'
+      | 'debugWeakPoints'
+      | 'debugPenetration',
+    label: string,
+  ) => (
+    <label className="select-row">
+      {label}
+      <input
+        type="checkbox"
+        checked={p[key]}
+        onChange={(e) => engine.preferences({ [key]: e.target.checked })}
+      />
+    </label>
+  )
+  const weaponNumber = (
+    key:
+      | 'damage'
+      | 'capacity'
+      | 'interval'
+      | 'critical'
+      | 'penetration'
+      | 'retention'
+      | 'range'
+      | 'reload',
+    label: string,
+    min: number,
+    max: number,
+    step: number,
+  ) => {
+    const tuning: WeaponDefinition = engine.weaponTuning
+    return (
+      <label className="select-row">
+        {label}
+        <input
+          type="number"
+          min={min}
+          max={max}
+          step={step}
+          defaultValue={key === 'reload' ? tuning.reload.duration : tuning[key]}
+          onChange={(e) => {
+            if (!e.target.value || !e.target.validity.valid) return
+            if (key === 'reload')
+              tuning.reload.duration = e.target.valueAsNumber
+            else tuning[key] = e.target.valueAsNumber
+          }}
+        />
+      </label>
+    )
+  }
   return (
     <dialog
       ref={panel}
@@ -69,6 +133,14 @@ export function Settings({
         0.05,
         p.sensitivity.toFixed(2) + '×',
       )}
+      {range(
+        'adsSensitivity',
+        'Sensibilidade em ADS',
+        0.15,
+        1.5,
+        0.05,
+        p.adsSensitivity.toFixed(2) + '×',
+      )}
       {range('fov', 'Campo de visão', 65, 115, 1, p.fov + '°')}
       {range(
         'effects',
@@ -79,6 +151,36 @@ export function Settings({
         Math.round(p.effects * 100) + '%',
       )}
       {range('volume', 'Volume', 0, 1, 0.05, Math.round(p.volume * 100) + '%')}
+      <details>
+        <summary>Combate e acessibilidade</summary>
+        {range(
+          'cameraKick',
+          'Recuo de câmera',
+          0,
+          1,
+          0.05,
+          Math.round(p.cameraKick * 100) + '%',
+        )}
+        {range(
+          'shake',
+          'Tremor de câmera',
+          0,
+          1,
+          0.05,
+          Math.round(p.shake * 100) + '%',
+        )}
+        {range(
+          'combatPulse',
+          'Pulso visual',
+          0,
+          1,
+          0.05,
+          Math.round(p.combatPulse * 100) + '%',
+        )}
+        {toggle('hitstop', 'Hitstop em eliminações críticas')}
+        {toggle('aimAssist', 'Magnetismo de mira')}
+        {toggle('damageNumbers', 'Números de dano')}
+      </details>
       <label className="select-row">
         Qualidade gráfica
         <select
@@ -103,6 +205,18 @@ export function Settings({
       {p.debug && (
         <details>
           <summary>Ajustes temporários de desenvolvimento</summary>
+          {toggle('debugRays', 'Raios de disparo')}
+          {toggle('debugHitboxes', 'Hitboxes de alvos')}
+          {toggle('debugWeakPoints', 'Pontos vulneráveis')}
+          {toggle('debugPenetration', 'Impactos e penetração')}
+          {weaponNumber('damage', 'Dano base', 1, 2000, 1)}
+          {weaponNumber('capacity', 'Capacidade', 1, 12, 1)}
+          {weaponNumber('interval', 'Intervalo (s)', 0.05, 3, 0.05)}
+          {weaponNumber('reload', 'Recarga (s)', 0.2, 8, 0.1)}
+          {weaponNumber('critical', 'Multiplicador de cabeça', 1, 10, 0.1)}
+          {weaponNumber('penetration', 'Alvos por disparo', 1, 12, 1)}
+          {weaponNumber('retention', 'Retenção por impacto', 0, 1, 0.05)}
+          {weaponNumber('range', 'Alcance (m)', 5, 250, 5)}
           <label className="select-row">
             Velocidade base (m/s)
             <input

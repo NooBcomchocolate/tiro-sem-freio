@@ -132,7 +132,7 @@ function App() {
             ) : (
               <>
                 <div className="eyebrow">
-                  <i /> Laboratório de movimento
+                  <i /> Laboratório de combate
                 </div>
                 <h1>
                   TIRO SEM
@@ -140,8 +140,8 @@ function App() {
                   <em>FREIO</em>
                 </h1>
                 <p className="intro">
-                  Domine o impulso, encadeie saltos e explore
-                  <br className="wide" /> a arena em primeira pessoa.
+                  Domine o impulso, alinhe seus disparos e
+                  <br className="wide" /> acerte a recarga em movimento.
                 </p>
                 <div className="menu-actions">
                   <button

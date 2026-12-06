@@ -5,6 +5,9 @@ const controls = [
   ['Espaço', 'Saltar'],
   ['Shift', 'Dash'],
   ['Ctrl', 'Slide / Slam'],
+  ['Mouse E', 'Disparar'],
+  ['Mouse D', 'Mira'],
+  ['R', 'Recarregar'],
   ['Esc', 'Pausar'],
 ]
 export function Controls() {

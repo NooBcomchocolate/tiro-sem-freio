@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { combatConfig } from '../../config/combat'
 import { gameConfig } from '../../config/game'
 import { clamp, horizontal, radians } from '../../shared/math'
 import type { Session } from '../../core/Session'
@@ -6,19 +7,19 @@ import type { Preferences } from '../../services/preferences'
 const settings = gameConfig.camera
 export class FirstPerson {
   yaw = 0
-  private pitch = 0
-  private eye = gameConfig.physics.standing - settings.eyeMargin
+  pitch = 0
   private dip = 0
   private roll = 0
+  private movementFov = 0
   reset() {
     this.yaw = 0
     this.pitch = 0
-    this.eye = gameConfig.physics.standing - settings.eyeMargin
     this.roll = 0
+    this.movementFov = 0
     this.dip = 0
   }
-  look(dx: number, dy: number, p: Preferences) {
-    const k = settings.mouseScale * p.sensitivity
+  look(dx: number, dy: number, p: Preferences, ads = false) {
+    const k = settings.mouseScale * p.sensitivity * (ads ? p.adsSensitivity : 1)
     this.yaw -= dx * k
     this.pitch = clamp(
       this.pitch - dy * k,
@@ -35,6 +36,7 @@ export class FirstPerson {
     p: Preferences,
     alpha: number,
     dt: number,
+    weaponRoll = 0,
   ) {
     const feet = s.physics.feet,
       last = s.previous,
@@ -42,27 +44,31 @@ export class FirstPerson {
       speed = horizontal(v),
       k = 1 - Math.exp(-settings.heightBlend * dt)
     const height = s.physics.height - settings.eyeMargin
-    this.eye += (height - this.eye) * k
     const x = last.x + (feet.x - last.x) * alpha,
       y = last.y + (feet.y - last.y) * alpha,
       z = last.z + (feet.z - last.z) * alpha
     // Ease the eye down in open space and clip its travel at the underside of a roof.
-    if (this.eye > height + 0.001)
-      this.eye = s.physics.eyeClearance(x, y, z, this.eye)
+    let eye = s.previousEye + (s.eye - s.previousEye) * alpha
+    if (eye > height + 0.001) eye = s.physics.eyeClearance(x, y, z, eye)
     this.dip *= 1 - k
-    camera.position.set(x, y + this.eye - this.dip * p.effects, z)
+    camera.position.set(x, y + eye - this.dip * p.effects, z)
     const sideways = v.x * Math.cos(this.yaw) - v.z * Math.sin(this.yaw)
     this.roll +=
       (-clamp(sideways / 25, -1, 1) * radians(settings.tilt) * p.effects -
         this.roll) *
       k
-    camera.rotation.set(this.pitch, this.yaw, this.roll, 'YXZ')
-    const target =
-      p.fov +
+    camera.rotation.set(this.pitch, this.yaw, this.roll + weaponRoll, 'YXZ')
+    const movementFov =
       p.effects *
-        (Math.min(speed / s.player.config.max, 1) * settings.speedFov +
-          (s.player.dash.active > 0 ? settings.dashFov : 0))
-    const next = camera.fov + (target - camera.fov) * k
+      (Math.min(speed / s.player.config.max, 1) * settings.speedFov +
+        (s.player.dash.active > 0 ? settings.dashFov : 0))
+    this.movementFov += (movementFov - this.movementFov) * k
+    const blend = s.combat.weapon.sampleAim(alpha)
+    const eased = blend * blend * (3 - 2 * blend)
+    const zoom = 1 + (combatConfig.aim.zoom - 1) * eased
+    const next =
+      Math.atan(Math.tan(radians((p.fov + this.movementFov) / 2)) * zoom) *
+      (360 / Math.PI)
     if (Math.abs(next - camera.fov) > 0.001) {
       camera.fov = next
       camera.updateProjectionMatrix()

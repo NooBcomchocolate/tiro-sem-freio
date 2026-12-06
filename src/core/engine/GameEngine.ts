@@ -1,3 +1,13 @@
+import { copySniper } from '../../config/combat'
+import { kineticBonus } from '../../combat/damage/DamageResolver'
+import type { WeaponController } from '../../combat/weapons/WeaponController'
+import { AudioManager } from '../../audio/AudioManager'
+import { bindCombatAudio } from '../../audio/combatAudio'
+import { CombatDebug } from '../../effects/combat/CombatDebug'
+import { CombatEffects } from '../../effects/combat/CombatEffects'
+import { CombatFeedback } from '../../effects/combat/CombatFeedback'
+import { ViewWeapon } from '../../effects/combat/ViewWeapon'
+import { TargetView } from '../../world/targets/TargetView'
 import { gameConfig, type MovementTuning } from '../../config/game'
 import {
   readPreferences,
@@ -28,6 +38,12 @@ export interface DebugData {
   objects: number
   base: number
   gravity: number
+  combat: readonly string[]
+}
+export interface CombatSnapshot {
+  weapon: ReturnType<WeaponController['read']>
+  feedback: ReturnType<CombatFeedback['read']>
+  kinetic: number
 }
 export interface Snapshot {
   state: GameState
@@ -39,6 +55,7 @@ export interface Snapshot {
   ability: string
   notice: string
   debug: DebugData | null
+  combat: CombatSnapshot | null
 }
 export const initialSnapshot: Snapshot = {
   state: 'INITIALIZING',
@@ -50,6 +67,7 @@ export const initialSnapshot: Snapshot = {
   ability: '',
   notice: '',
   debug: null,
+  combat: null,
 }
 export class GameEngine {
   private clock = new FixedClock()
@@ -60,10 +78,18 @@ export class GameEngine {
   private input?: PlayerInputSource
   private view?: ArenaRenderer
   private fx?: Feedback
+  private audio = new AudioManager(() => this.snapshot.prefs.volume)
+  private combatHud?: CombatFeedback
+  private combatFx?: CombatEffects
+  private combatDebug?: CombatDebug
+  private targetView?: TargetView
+  private weaponView?: ViewWeapon
+  private off: (() => void)[] = []
   private dead = false
   private frame = 0
   private last = 0
   private hudElapsed = 0
+  private debugElapsed = 0
   private average = 1 / 60
   private simTime = 0
   private drawMenu = true
@@ -72,6 +98,7 @@ export class GameEngine {
   private abort = new AbortController()
   private debugKeys?: AbortController
   private snapshot: Snapshot = { ...initialSnapshot, prefs: readPreferences() }
+  readonly weaponTuning = copySniper()
   readonly tuning: MovementTuning = { ...gameConfig.movement }
   subscribe = (cb: () => void) => {
     this.listeners.add(cb)
@@ -102,22 +129,40 @@ export class GameEngine {
     try {
       await initPhysics()
       if (this.dead) return
-      this.session = new Session(solarYard, this.bus, this.tuning)
+      this.session = new Session(
+        solarYard,
+        this.bus,
+        this.tuning,
+        this.weaponTuning,
+      )
       this.view = new ArenaRenderer(this.canvas, solarYard)
+      this.weaponView = new ViewWeapon(this.view.viewmodel)
+      this.targetView = new TargetView(this.view.scene, this.session.targets)
+      this.combatFx = new CombatEffects(
+        this.view.scene,
+        this.bus,
+        this.weaponView,
+        () => this.snapshot.prefs,
+      )
+      this.combatHud = new CombatFeedback(this.bus)
+      this.combatDebug = new CombatDebug(this.view.scene)
+      this.off = bindCombatAudio(this.bus, this.audio)
       this.view.setQuality(this.snapshot.prefs.quality)
       this.bindDebug(this.snapshot.prefs.debug)
       this.input = new InputManager(
         this.canvas,
-        (x, y) => this.camera.look(x, y, this.snapshot.prefs),
+        (x, y) =>
+          this.camera.look(
+            x,
+            y,
+            this.snapshot.prefs,
+            this.session!.combat.weapon.aiming,
+          ),
         () => this.pause(),
         (notice) => this.publish({ notice }),
       )
-      this.fx = new Feedback(
-        this.bus,
-        () => this.snapshot.prefs,
-        (n) => this.camera.landed(n),
-      )
-      this.bus.on('PLAYER_RESPAWNED', () => this.camera.reset())
+      this.fx = new Feedback(this.bus, this.audio, (n) => this.camera.landed(n))
+      this.off.push(this.bus.on('PLAYER_RESPAWNED', () => this.camera.reset()))
       this.canvas.addEventListener(
         'webglcontextlost',
         (e) => {
@@ -143,7 +188,13 @@ export class GameEngine {
     this.publish({ notice: message })
   }
   private simulate = (dt: number) => {
-    this.session!.step(this.input!.read(this.camera.yaw), this.camera.yaw, dt)
+    this.session!.step(
+      this.input!.read(this.camera.yaw),
+      this.camera.yaw,
+      dt,
+      this.camera.pitch,
+      this.snapshot.prefs.aimAssist,
+    )
     this.fx!.tick(dt)
   }
   private loop = (now: number) => {
@@ -171,17 +222,34 @@ export class GameEngine {
           this.snapshot.prefs,
           alpha,
           dt,
+          this.combatHud!.cameraRoll(dt, this.snapshot.prefs),
         )
-        this.view.draw()
+        this.drawCombat(alpha, dt)
+        this.view.draw(true)
         this.hudElapsed += dt
-        if (this.hudElapsed >= 1 / gameConfig.performance.hudHz) {
+        const weapon = this.session.combat.weapon
+        const hudHz =
+          weapon.reloadProgress(this.session.combat.time) !== undefined ||
+          weapon.aiming ||
+          weapon.aimBlend > 0
+            ? gameConfig.performance.combatHudHz
+            : gameConfig.performance.hudHz
+        if (this.hudElapsed >= 1 / hudHz) {
           this.hudElapsed = 0
           this.updateHud()
-          if (dbg) this.view.debug(this.session.physics, true)
+        }
+        if (dbg) {
+          this.debugElapsed += dt
+          if (this.debugElapsed >= 1 / gameConfig.performance.hudHz) {
+            this.debugElapsed = 0
+            this.view.debug(this.session.physics, true)
+          }
         }
       } else if (this.drawMenu) {
         if (this.machine.current === 'MENU') this.view.menuCamera()
-        this.view.draw()
+        const paused = this.machine.current === 'PAUSED'
+        this.drawCombat(1, 0)
+        this.view.draw(paused)
         this.drawMenu = false
       }
       this.frame = requestAnimationFrame(this.loop)
@@ -191,13 +259,44 @@ export class GameEngine {
       )
     }
   }
+  private drawCombat(alpha: number, dt: number) {
+    const { combat, physics } = this.session!
+    const prefs = this.snapshot.prefs
+    const elapsed = this.combatFx!.draw(dt)
+    if (elapsed > 0 || dt === 0)
+      this.weaponView!.draw(
+        elapsed,
+        combat.weapon,
+        combat.weapon.sampleAim(alpha),
+        combat.time,
+        horizontal(physics.resolvedVelocity),
+        this.camera.yaw,
+        this.camera.pitch,
+        prefs.effects,
+        prefs.quality,
+      )
+    this.targetView!.draw(combat.time, alpha, prefs)
+    this.combatDebug!.draw(combat.lastTrace, prefs)
+  }
   private updateHud() {
     const s = this.session!,
       v = s.player.velocity,
       p = s.physics.feet,
       fmt = (n: number) => n.toFixed(1),
       speed = horizontal(v)
+    const { combat } = s
+    const weapon = combat.weapon.read(combat.time)
+    const kinetic = kineticBonus(horizontal(s.physics.resolvedVelocity))
     this.publish({
+      combat: {
+        weapon,
+        kinetic,
+        feedback: this.combatHud!.read(
+          combat.time,
+          this.view!.camera,
+          this.snapshot.prefs,
+        ),
+      },
       speed,
       charges: s.player.dash.available,
       totalCharges: s.player.dash.remaining.length,
@@ -218,9 +317,64 @@ export class GameEngine {
             objects: this.view!.objects,
             base: this.tuning.base,
             gravity: this.tuning.gravity,
+            combat: this.debugCombat(weapon, kinetic),
           }
         : null,
     })
+  }
+  private debugCombat(weapon: CombatSnapshot['weapon'], kinetic: number) {
+    const { lastTrace, lastDamage } = this.session!.combat
+    const { particles, tracers } = this.combatFx!.active
+    return [
+      'Sniper  ' +
+        weapon.ammo +
+        '/' +
+        weapon.capacity +
+        '   ' +
+        (weapon.ads ? 'ADS' : 'Livre') +
+        (weapon.reload ? ' · Recarga' : ''),
+      'Cadência ' +
+        weapon.interval.toFixed(2) +
+        ' s · CD ' +
+        weapon.cooldown.toFixed(2) +
+        ' s',
+      'Recarga ' +
+        (weapon.reload ? Math.round(weapon.reload.progress * 100) + '%' : '—') +
+        ' · ' +
+        (weapon.reload?.result ?? weapon.lastReload ?? '—'),
+      'Cinético +' + Math.round(kinetic * 100) + '%',
+      lastTrace
+        ? 'Tiro #' +
+          lastTrace.shot.id +
+          ' · ' +
+          lastTrace.shot.movement.speed.toFixed(1) +
+          ' m/s · ' +
+          lastTrace.targets.length +
+          ' alvo(s)' +
+          (lastTrace.assisted ? ' · Assist.' : '')
+        : 'Tiro —',
+      ...lastDamage.map(
+        ({ region, factors, finalDamage }) =>
+          region.kind +
+          ' ' +
+          Math.round(finalDamage) +
+          ' · ' +
+          [
+            factors.kinetic,
+            factors.perfect,
+            factors.region,
+            factors.penetration,
+          ]
+            .map((factor) => factor.toFixed(2))
+            .join(' × ') +
+          ' · Def. ' +
+          (factors.beforeDefense
+            ? finalDamage / factors.beforeDefense
+            : 1
+          ).toFixed(2),
+      ),
+      'Efeitos ' + particles + ' partículas / ' + tracers + ' trilhas',
+    ]
   }
   play() {
     if (!this.session || !['MENU', 'PAUSED'].includes(this.machine.current))
@@ -228,17 +382,21 @@ export class GameEngine {
     const resume = this.machine.current === 'PAUSED'
     if (!resume) this.resetSession()
     this.state('PLAYING')
-    this.fx!.unlock()
+    this.audio.unlock()
     this.input!.start()
     if (resume) this.bus.emit('GAME_RESUMED', undefined)
     this.updateHud()
   }
   private resetSession() {
     this.session!.reset()
+    this.audio.reset()
     this.fx!.reset()
+    this.combatHud!.reset()
+    this.combatFx!.reset()
+    this.weaponView!.reset()
     this.camera.reset()
     this.clock.reset()
-    this.hudElapsed = 0
+    this.hudElapsed = this.debugElapsed = 0
     this.view!.camera.fov = this.snapshot.prefs.fov
     this.view!.camera.updateProjectionMatrix()
   }
@@ -250,12 +408,15 @@ export class GameEngine {
   pause() {
     if (!this.state('PAUSED')) return
     this.input!.stop()
+    this.session!.combat.weapon.setAim(false, this.session!.combat.time)
+    this.audio.reset()
     this.bus.emit('GAME_PAUSED', undefined)
   }
   menu() {
     if (!this.state('MENU')) return
     this.input!.stop()
     this.view!.debug(this.session!.physics, false)
+    this.combatFx!.reset()
   }
   private bindDebug(enabled: boolean) {
     this.view?.countSubmissions(enabled)
@@ -325,6 +486,13 @@ export class GameEngine {
     this.watch.disconnect()
     this.input?.dispose()
     this.fx?.dispose()
+    this.off.forEach((fn) => fn())
+    this.audio.dispose()
+    this.combatHud?.dispose()
+    this.combatFx?.dispose()
+    this.combatDebug?.dispose()
+    this.targetView?.dispose()
+    this.weaponView?.dispose()
     this.session?.dispose()
     this.view?.dispose()
     this.bus.clear()

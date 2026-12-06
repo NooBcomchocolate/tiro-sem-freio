@@ -25,6 +25,7 @@ export class CapsuleWorld {
   }
   private eyeShape = new R.Ball(gameConfig.camera.eyeRadius)
   private ray = new R.Ray(vec(), vec(0, -1, 0))
+  readonly resolvedVelocity = vec()
   height: number = p.standing
   feet = vec()
   contacts = emptyContacts()
@@ -56,7 +57,11 @@ export class CapsuleWorld {
     this.motor.enableSnapToGround(p.snap)
     this.teleport(arena.spawn)
   }
+  get playerCollider() {
+    return this.collider
+  }
   teleport(feet: Vec3) {
+    Object.assign(this.resolvedVelocity, vec())
     this.height = p.standing
     this.collider.setShape(this.shapes.standing)
     this.feet = { ...feet }
@@ -79,7 +84,7 @@ export class CapsuleWorld {
       this.ray,
       dist,
       true,
-      undefined,
+      R.QueryFilterFlags.EXCLUDE_SENSORS,
       undefined,
       this.collider,
     )
@@ -132,7 +137,7 @@ export class CapsuleWorld {
       p.skin,
       wanted - start,
       true,
-      undefined,
+      R.QueryFilterFlags.EXCLUDE_SENSORS,
       undefined,
       this.collider,
     )
@@ -149,7 +154,7 @@ export class CapsuleWorld {
         center,
         upRotation,
         shape,
-        undefined,
+        R.QueryFilterFlags.EXCLUDE_SENSORS,
         undefined,
         this.collider,
       )
@@ -168,6 +173,7 @@ export class CapsuleWorld {
     this.motor.computeColliderMovement(
       this.collider,
       vec(v.x * dt, (v.y + follow) * dt, v.z * dt),
+      R.QueryFilterFlags.EXCLUDE_SENSORS,
     )
     const move = this.motor.computedMovement(),
       wasDescending = v.y <= 0
@@ -191,6 +197,9 @@ export class CapsuleWorld {
         }
       }
     }
+    this.resolvedVelocity.x = move.x / dt
+    this.resolvedVelocity.y = move.y / dt
+    this.resolvedVelocity.z = move.z / dt
     const center = this.body.translation()
     center.x += move.x
     center.y += move.y

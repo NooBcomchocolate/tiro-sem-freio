@@ -56,6 +56,7 @@ export const gameConfig = {
     landDip: 0.14,
   },
   input: {
+    buttons: { 0: 'Fire', 2: 'Aim' },
     bindings: {
       KeyW: 'MoveForward',
       KeyS: 'MoveBackward',
@@ -65,6 +66,7 @@ export const gameConfig = {
       ShiftLeft: 'Dash',
       ControlLeft: 'Crouch',
       Escape: 'Pause',
+      KeyR: 'Reload',
     },
   },
   render: {
@@ -77,7 +79,7 @@ export const gameConfig = {
     },
   },
   arena: { killY: -13, padLock: 0.3 },
-  performance: { hudHz: 12 },
+  performance: { hudHz: 12, combatHudHz: 30 },
   debug: { enabled: false, normalLength: 1.6, speedStep: 0.5, gravityStep: 1 },
 } as const
 export type MovementTuning = {
@@ -85,4 +87,5 @@ export type MovementTuning = {
 }
 export type Quality = keyof typeof gameConfig.render.profiles
 export type Action =
-  (typeof gameConfig.input.bindings)[keyof typeof gameConfig.input.bindings]
+  | (typeof gameConfig.input.bindings)[keyof typeof gameConfig.input.bindings]
+  | (typeof gameConfig.input.buttons)[keyof typeof gameConfig.input.buttons]
