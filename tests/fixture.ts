@@ -3,7 +3,7 @@ import { initPhysics } from '../src/physics/CapsuleWorld'
 import { Session } from '../src/core/Session'
 import { EventBus } from '../src/core/events'
 import { vec } from '../src/shared/math'
-import type { MovementInput } from '../src/input/InputManager'
+import type { PlayerInput } from '../src/input/InputManager'
 import type { Arena, Block } from '../src/world/arenas/contracts'
 export const dt = 1 / 60
 export const block = (
@@ -51,7 +51,10 @@ export function fixture(extra: Partial<Arena> = {}, obstacles: Block[] = []) {
   events.on('PLAYER_WALL_JUMPED', () => log.push('wall'))
   events.on('JUMP_PAD_ACTIVATED', () => log.push('pad'))
   events.on('PLAYER_GROUND_SLAMMED', () => log.push('slam'))
-  const step = (input: Partial<MovementInput> = {}) =>
+  const step = (
+    input: Partial<PlayerInput> = {},
+    aim: { yaw?: number; pitch?: number; assist?: boolean } = {},
+  ) =>
     s.step(
       {
         x: 0,
@@ -62,15 +65,17 @@ export function fixture(extra: Partial<Arena> = {}, obstacles: Block[] = []) {
         crouchPressed: false,
         ...input,
       },
-      0,
+      aim.yaw ?? 0,
       dt,
+      aim.pitch,
+      aim.assist,
     )
-  const run = (ticks: number, input: Partial<MovementInput> = {}) => {
+  const run = (ticks: number, input: Partial<PlayerInput> = {}) => {
     for (let i = 0; i < ticks; i++) step(input)
   }
   const until = (
     condition: () => boolean,
-    input: Partial<MovementInput> = {},
+    input: Partial<PlayerInput> = {},
     limit = 240,
   ) => {
     let i = 0

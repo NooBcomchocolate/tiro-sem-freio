@@ -1,14 +1,26 @@
 # Roteiro do MVP
 
-| Etapa                              | Estado       | Entrega e contratos de continuidade                                                                                                                                                             |
-| ---------------------------------- | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 01 · Fundação e movimentação       | Implementada | Pátio Solar jogável, oito mecânicas, pausa e reinício, HUD, preferências e diagnóstico. Session, PlayerInputSource, Contacts, GameEvents, Arena e MovementTuning sustentam as extensões.        |
-| 02 · Combate e game feel           | Pendente     | Incorporar a sniper e os sistemas de disparo e impacto. Usar o rumo da câmera, o mundo de consultas Rapier e eventos discretos. Conservar os encadeamentos de movimento ao incluir ações novas. |
-| 03 · Hordas e progressão roguelike | Pendente     | Adicionar inimigos, ondas e construção de builds. Integrar novos estados da partida e modificadores de atributos pelos contratos existentes.                                                    |
-| 04 · Polimento e publicação        | Pendente     | Balancear com playtest em hardware real, comparar navegadores e perfis gráficos, revisar acessibilidade e preparar a distribuição definitiva.                                                   |
+| Etapa                              | Estado       | Entrega e contratos de continuidade                                                                                                                                                      |
+| ---------------------------------- | ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 01 · Fundação e movimentação       | Implementada | Pátio Solar jogável, oito mecânicas, pausa e reinício, HUD, preferências e diagnóstico. Session, PlayerInputSource, Contacts, GameEvents, Arena e MovementTuning sustentam as extensões. |
+| 02 · Combate e game feel           | Implementada | Sniper hitscan, recarga ativa, dano cinético, penetração, Trickshots, alvos de treino e efeitos de combate. Consulte [COMBAT](COMBAT.md) e [GAME_FEEL](GAME_FEEL.md).                    |
+| 03 · Hordas e progressão roguelike | Pendente     | Adicionar inimigos, ondas e construção de builds. Integrar novos estados da partida e modificadores de atributos pelos contratos existentes.                                             |
+| 04 · Polimento e publicação        | Pendente     | Balancear com playtest em hardware real, comparar navegadores e perfis gráficos, revisar acessibilidade e preparar a distribuição definitiva.                                            |
 
 ## Verificação da fundação
 
 A suíte Vitest exercita a física a 30, 60 e 144 FPS, as cinco combinações, colisões em cantos e sob tetos, recarga independente, postura segura, consumo de saltos, estado, eventos e reinício. A suíte Playwright abre o build estático em Chromium e percorre menu, captura, movimento, pausa, preferências, tela cheia, reinícios e retorno ao menu. Também exercita a recusa das APIs do navegador.
 
 O contexto de validação gráfica foi Chromium com renderização por software. A medição de FPS em GPU dedicada e os testes em Firefox e Safari ficam pendentes. O pacote Rapier compat inclui o WebAssembly no JavaScript. Isso aumenta o download inicial e permite carregar o projeto como aplicação estática autocontida.
+
+## Verificação do combate
+
+A suíte de lógica e integração passou com 73 testes, incluindo os 23 da fundação. Os casos de combate cobrem os quatro resultados de recarga, as cinco sequências de movimento, a equivalência entre cadências, as regiões vulneráveis e a penetração com obstáculos. A suíte Chromium passa pelo disparo, ADS, HUD, recarga, pausa e reinício. TypeScript, ESLint e build de produção também foram verificados.
+
+A inspeção do ADS no Chromium revelou que a lente 3D cobria o alvo. A transição agora abaixa a arma antes de completar o enquadramento da mira. As medições feitas no Chromium com SwiftShader e seus limites estão em [GAME_FEEL](GAME_FEEL.md).
+
+## Continuidade para a etapa 3
+
+Uma entidade hostil pode passar a receber dano com `DamageReceiver` e registrar suas regiões como os alvos de treino. Pontuação e cura podem consumir `TARGET_ELIMINATED` e identificar a origem e a vida da entidade. Os atributos e os comportamentos da sniper podem ser ajustados por `WeaponModifier`.
+
+Ricochete e Shockwave entram como upgrades na etapa 3. Ambos reutilizam `DamageAction.secondary`, as consultas espaciais do mundo e o pipeline de dano. A ordem de processamento, os contratos de origem e os limites de encadeamento estão em [COMBAT](COMBAT.md).

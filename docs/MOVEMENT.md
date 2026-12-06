@@ -42,3 +42,17 @@ Os testes integram o controlador a colliders reais de piso, teto, rampa, parede 
 O alvo desta etapa é desktop com teclado e mouse. O limite de subpassos protege o navegador em travamentos longos e pode reduzir o avanço do tempo simulado durante a sobrecarga. A equivalência de 30/60/144 FPS se refere à física no cenário controlado de teste. A taxa de renderização em hardware de usuário e o conforto da câmera ainda requerem playtest.
 
 A paisagem exterior é cenográfica. O percurso jogável utiliza os sólidos em Arena, incluindo o coletor e as passarelas. Pequenos acabamentos de superfície são visuais. A cápsula foi validada nas geometrias desta etapa. Novas arenas com superfícies móveis ou malhas côncavas exigirão casos próprios.
+
+## Combate em movimento
+
+A sessão resolve a cápsula primeiro. A sniper lê a velocidade horizontal do deslocamento desse passo e usa o estado de apoio, dash e slide, além dos eventos de wall jump e slam bounce. O cálculo conserva a mesma velocidade para todos os impactos. Disparar, mirar e recarregar continuam disponíveis no ar, no chão e durante as habilidades. Se um pouso ocorrer no passo do disparo, vale o estado de apoio já resolvido.
+
+| Sequência verificada                              | Resultado verificado                                         |
+| ------------------------------------------------- | ------------------------------------------------------------ |
+| Dash → No-Scope                                   | Dash Shot e High-Speed Shot podem coexistir com No-Scope.    |
+| Slide → Quick-Scope                               | O ADS entra e o disparo acontece durante o slide.            |
+| Bunny Hop → disparo                               | Dano cinético acompanha a velocidade horizontal resolvida.   |
+| Jump Pad → Wall Jump → disparo                    | Airborne Shot e Wall Jump Shot coexistem.                    |
+| Ground Slam → Slam Bounce → Double Jump → disparo | Slam Bounce Shot permanece na sua janela, com Airborne Shot. |
+
+Os testes integrados também cobrem ADS no dash, recarga durante inversões de direção, disparo no mesmo passo da aterrissagem e equivalência da simulação combinada em 30, 60 e 144 FPS. A composição do FOV aplica os efeitos de movimento antes do zoom. Para os parâmetros da mira e da recarga, veja [COMBAT](COMBAT.md).

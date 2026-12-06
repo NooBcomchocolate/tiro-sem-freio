@@ -1,4 +1,4 @@
-# Instruções para o projeto
+# TIRO SEM FREIO
 
 ## Estrutura
 
@@ -12,9 +12,17 @@
 - Execute lógica física e temporizadores de habilidades apenas no passo fixo. O render pode interpolar e ler a simulação.
 - Consuma ações semânticas. O dispositivo de entrada converte teclado e mouse em intenção de movimento. Um novo dispositivo pode implementar PlayerInputSource.
 - Coordene a escrita de velocidade em PlayerMovementController. Resolva prioridades antes da movimentação da cápsula e trate o resultado das colisões depois.
-- Centralize parâmetros de balanceamento em `src/config/game.ts`. A Session recebe a configuração efetiva. Ajustes temporários de desenvolvimento vivem na instância e são descartados ao recarregar.
+- Centralize parâmetros de movimento em `src/config/game.ts` e de combate em `src/config/combat.ts`. A Session recebe a configuração efetiva. Ajustes temporários de desenvolvimento vivem na instância e são descartados ao recarregar.
 - Prefira chamadas de métodos para operações de cada tick. Use GameEvents para acontecimentos discretos com payload tipado. Guarde e execute os cancelamentos das inscrições.
 - Preserve as cinco sequências de integração documentadas em MOVEMENT. Inclua uma regressão específica ao corrigir consumo duplicado, perda de momentum ou colisões.
+
+## Continuidade do combate
+
+- Preserve `WeaponController`, `ActiveReload`, `Hitscan`, `DamageResolver` e os eventos de combate. Componha entidades com `DamageReceiver` e regiões e registre suas hitboxes na consulta espacial existente.
+- Use a velocidade horizontal do deslocamento resolvido pela cápsula no contexto do disparo. Consuma snapshots e eventos de movimento para novas classificações.
+- Use uma `DamageAction` para cada ação raiz. Crie origens secundárias pelo método `secondary`, carregue a mesma ação e use o identificador da vida ao consumir eliminações. Aplique atributos por `WeaponModifier` e dano por `DamageModifier`.
+- Apresente áudio, animações, HUD e hitstop a partir dos fatos da simulação. A direção do disparo usa a câmera lógica da sessão, e o FOV é composto em `FirstPerson`.
+- Cubra as sequências da fundação e as combinações de combate documentadas em MOVEMENT. COMBAT e GAME_FEEL descrevem a ordem de modificadores e os pontos de extensão.
 
 ## Recursos e persistência
 
