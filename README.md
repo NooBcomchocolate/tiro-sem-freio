@@ -11,7 +11,7 @@ npm ci
 npm run dev
 ```
 
-Abra o endereço indicado pelo Vite, normalmente `http://localhost:5173`. Clique em **Jogar** para capturar o mouse. O jogo utiliza WebGL 2 e WebAssembly. A opção **Tela cheia** é independente da captura. Se o navegador recusar o Pointer Lock, segure o botão do mouse e arraste para olhar.
+Abra o endereço indicado pelo Vite, normalmente `http://localhost:5173`. No desktop, clique em **Jogar** para capturar o mouse. No celular, coloque a tela na horizontal e toque em **Jogar**. O jogo utiliza WebGL 2 e WebAssembly. A opção **Tela cheia** é independente da captura. Se o navegador recusar o Pointer Lock, segure o botão do mouse e arraste para olhar.
 
 ## Controles
 
@@ -23,6 +23,8 @@ Abra o endereço indicado pelo Vite, normalmente `http://localhost:5173`. Clique
 | Shift esquerdo | Dash na direção do movimento ou da câmera             |
 | Ctrl esquerdo  | Abaixar ou deslizar no chão e mergulhar no ar         |
 | Esc            | Pausar                                                |
+
+No touch, use o joystick para mover, arraste a área livre do outro lado para olhar e combine **Pulo**, **Dash** e **Slide / Ground Slam**. Abra **Configurações → Mobile** para ajustar o toque, editar o layout e escolher o perfil gráfico. Os controles de combate chegam com a etapa 2. Consulte [MOBILE](docs/MOBILE.md) para detalhes e compatibilidade.
 
 Comece pela pista central. Entre no pad com setas próximo às paredes laranja, aproxime-se de uma parede no ar e aperte Espaço para se afastar. Encadeie um dash para sair do corredor. O pad de alvo circular lança para cima. Para praticar o slam bounce, salte, aperte Ctrl no ar e toque em Espaço perto do impacto.
 
@@ -37,10 +39,10 @@ Comece pela pista central. Entre no pad com setas próximo às paredes laranja, 
 | `npm test`             | Executa testes de lógica, integração Rapier e timestep |
 | `npm run build`        | Gera a aplicação estática em `dist/`                   |
 | `npm run preview`      | Serve o build localmente                               |
-| `npm run test:browser` | Testa o build em Chromium com Playwright               |
+| `npm run test:browser` | Testa desktop e touch no build com Playwright          |
 | `npm run format`       | Formata fontes, testes e documentação com Prettier     |
 
-Para a suíte de navegador, gere o build e instale o Chromium com `npx playwright install chromium`. Quem já tiver o navegador instalado pode indicar seu executável em `PLAYWRIGHT_CHROMIUM_EXECUTABLE`. A suíte inicia seu próprio servidor na porta 4173. O diretório `dist/` pode ser servido em um host de arquivos estáticos, inclusive em um subdiretório.
+Para a suíte de navegador, gere o build e instale o Chromium com `npx playwright install chromium`. Quem já tiver o navegador instalado pode indicar seu executável em `PLAYWRIGHT_CHROMIUM_EXECUTABLE`. A suíte inicia seu próprio servidor na porta 4173. Os testes touch emulados cobrem cinco dimensões de landscape. O diretório `dist/` pode ser servido em um host de arquivos estáticos, inclusive em um subdiretório.
 
 ## Base técnica
 
