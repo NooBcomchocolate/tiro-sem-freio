@@ -34,9 +34,10 @@ export function integrateMomentum(
     v.x *= decay
     v.z *= decay
     if (moving) {
-      const along = v.x * x + v.z * z
+      const strength = Math.min(1, Math.hypot(x, z))
+      const along = (v.x * x + v.z * z) / strength
       const add = Math.min(
-        Math.max(0, c.base - along),
+        Math.max(0, c.base * strength - along) / strength,
         (contact.grounded ? c.groundAccel : c.airAccel) * dt,
       )
       if (along < 0) {

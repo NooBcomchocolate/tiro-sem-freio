@@ -7,4 +7,5 @@ import '@fontsource/ibm-plex-mono/latin-500.css'
 import App from './ui/App'
 import './ui/style.css'
 import './ui/combat.css'
+import './ui/mobile.css'
 ReactDOM.createRoot(document.getElementById('root')!).render(<App />)

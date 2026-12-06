@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { advance, installArenaClock } from './arenaClock'
 
 const ammo = (page: Page) => page.locator('[aria-label="Munição atual"]')
 const play = (page: Page) =>
@@ -7,39 +8,17 @@ const reload = (page: Page) =>
   page.getByRole('progressbar', { name: 'Recarga ativa' })
 
 async function clockedArena(page: Page, fallback = false) {
+  await installArenaClock(page)
   await page.addInitScript((useFallback) => {
     const preferences = { quality: 'Baixa', volume: 0 }
     localStorage.setItem('tsf.preferences.v1', JSON.stringify(preferences))
     if (useFallback)
       Element.prototype.requestPointerLock = () =>
         Promise.reject(new DOMException('denied', 'NotAllowedError'))
-    let time = 100
-    let sequence = 0
-    let callbacks = new Map<number, FrameRequestCallback>()
-    window.requestAnimationFrame = (fn) => {
-      callbacks.set(++sequence, fn)
-      return sequence
-    }
-    window.cancelAnimationFrame = (id) => {
-      callbacks.delete(id)
-    }
-    Object.assign(window, {
-      advanceArena(frames: number) {
-        for (let frame = 0; frame < frames; frame++) {
-          const pending = callbacks
-          callbacks = new Map()
-          time += 1000 / 30
-          pending.forEach((fn) => fn(time))
-        }
-      },
-    })
   }, fallback)
   await page.goto('/')
   await expect(play(page)).toBeEnabled()
 }
-
-const advance = (page: Page, frames: number) =>
-  page.evaluate((n) => Reflect.get(window, 'advanceArena')(n), frames)
 
 test('sniper com pointer lock, Quick-Scope, recarga durante a pausa e reinício', async ({
   page,

@@ -1,4 +1,4 @@
-import type { CombatSnapshot } from '../core/engine/GameEngine'
+import type { CombatSnapshot } from '../core/engine/GameSnapshot'
 import type { ReloadResult } from '../combat/reload/ActiveReload'
 
 const reloadLabels: Record<ReloadResult, string> = {
@@ -8,7 +8,13 @@ const reloadLabels: Record<ReloadResult, string> = {
   failed: 'Recarga falha',
 }
 
-export function CombatHud({ combat }: { combat: CombatSnapshot }) {
+export function CombatHud({
+  combat,
+  mobile,
+}: {
+  combat: CombatSnapshot
+  mobile: boolean
+}) {
   const { weapon, kinetic, feedback } = combat
   const { reload, aimBlend, bonus, ammo, capacity } = weapon
   const reloadResult = reload?.result ?? feedback.reload
@@ -64,7 +70,7 @@ export function CombatHud({ combat }: { combat: CombatSnapshot }) {
       {(reload || reloadResult) && (
         <div className={'active-reload ' + (reloadResult ?? '')}>
           <div className="reload-caption">
-            <kbd>R</kbd>
+            <kbd>{mobile ? 'Recarga' : 'R'}</kbd>
             <span>
               {reloadResult ? reloadLabels[reloadResult] : 'Recarga ativa'}
             </span>

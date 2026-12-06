@@ -11,7 +11,7 @@ npm ci
 npm run dev
 ```
 
-Abra o endereço indicado pelo Vite, normalmente `http://localhost:5173`. Clique em **Jogar** para capturar o mouse. O jogo utiliza WebGL 2 e WebAssembly. A opção **Tela cheia** é independente da captura. Se o navegador recusar o Pointer Lock, segure um dos botões de mira ou disparo e arraste para olhar. Nesse modo, o clique esquerdo curto dispara ao soltar.
+Abra o endereço indicado pelo Vite, normalmente `http://localhost:5173`. No desktop, clique em **Jogar** para capturar o mouse. No celular, coloque a tela na horizontal e toque em **Jogar**. O jogo utiliza WebGL 2 e WebAssembly. A opção **Tela cheia** é independente da captura. Se o navegador recusar o Pointer Lock, segure um dos botões de mira ou disparo e arraste para olhar. Nesse modo, o clique esquerdo curto dispara ao soltar.
 
 ## Controles
 
@@ -27,11 +27,13 @@ Abra o endereço indicado pelo Vite, normalmente `http://localhost:5173`. Clique
 | R              | Iniciar recarga ou fazer uma tentativa ativa          |
 | Esc            | Pausar                                                |
 
+No touch, use o joystick para mover, arraste a área livre do outro lado para olhar e combine **Pulo**, **Dash** e **Slide / Ground Slam**. Abra **Configurações → Mobile** para ajustar o toque, editar o layout e escolher o perfil gráfico. Toque em **Tiro** para disparar, segure **Mira** para usar a luneta e toque em **Recarga** para recarregar. Consulte [MOBILE](docs/MOBILE.md) para detalhes e compatibilidade.
+
 Comece pela pista central. Entre no pad com setas próximo às paredes laranja, aproxime-se de uma parede no ar e aperte Espaço para se afastar. Encadeie um dash para sair do corredor. O pad de alvo circular lança para cima. Para praticar o slam bounce, salte, aperte Ctrl no ar e toque em Espaço perto do impacto.
 
 Da posição inicial, mire em frente para testar penetração na fila central. O alvo à esquerda serve para praticar tiros isolados. O alvo laranja à direita tem 600 pontos de vida e um núcleo dourado vulnerável. Há também um alvo móvel no fundo e alvos nos patamares. Os alvos retornam após três segundos.
 
-A sniper usa cinco tiros por carregador e reserva infinita. Pressione R e toque R de novo quando o marcador cruzar a faixa alta dourada para obter +30% no próximo disparo. A faixa listrada concede recarga boa. Disparar ao tentar usar o carregador vazio também inicia uma recarga.
+A sniper usa cinco tiros por carregador e reserva infinita. Pressione **R** ou toque em **Recarga** e repita a ação quando o marcador cruzar a faixa alta dourada para obter +30% no próximo disparo. A faixa listrada concede recarga boa. Disparar ao tentar usar o carregador vazio também inicia uma recarga.
 
 **Configurações** guarda sensibilidade, FOV, intensidade dos efeitos, volume, qualidade e depuração neste navegador. Em **Combate e acessibilidade**, ajuste a assistência de mira, recuo, tremor, pulso, hitstop e números de dano. O HUD combina recursos de movimento, munição e feedback de combate. Perder foco ou captura pausa a sessão.
 
@@ -44,10 +46,10 @@ A sniper usa cinco tiros por carregador e reserva infinita. Pressione R e toque 
 | `npm test`             | Executa testes de lógica, integração Rapier e timestep |
 | `npm run build`        | Gera a aplicação estática em `dist/`                   |
 | `npm run preview`      | Serve o build localmente                               |
-| `npm run test:browser` | Testa o build em Chromium com Playwright               |
+| `npm run test:browser` | Testa desktop e touch no build com Playwright          |
 | `npm run format`       | Formata fontes, testes e documentação com Prettier     |
 
-Para a suíte de navegador, gere o build e instale o Chromium com `npx playwright install chromium`. Quem já tiver o navegador instalado pode indicar seu executável em `PLAYWRIGHT_CHROMIUM_EXECUTABLE`. A suíte inicia seu próprio servidor na porta 4173. O diretório `dist/` pode ser servido em um host de arquivos estáticos, inclusive em um subdiretório.
+Para a suíte de navegador, gere o build e instale o Chromium com `npx playwright install chromium`. Quem já tiver o navegador instalado pode indicar seu executável em `PLAYWRIGHT_CHROMIUM_EXECUTABLE`. A suíte inicia seu próprio servidor na porta 4173. Os testes touch emulados cobrem cinco dimensões de landscape. O diretório `dist/` pode ser servido em um host de arquivos estáticos, inclusive em um subdiretório.
 
 ## Base técnica
 

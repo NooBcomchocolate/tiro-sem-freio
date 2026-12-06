@@ -1,6 +1,5 @@
 import { copySniper } from '../../config/combat'
 import { kineticBonus } from '../../combat/damage/DamageResolver'
-import type { WeaponController } from '../../combat/weapons/WeaponController'
 import { AudioManager } from '../../audio/AudioManager'
 import { bindCombatAudio } from '../../audio/combatAudio'
 import { CombatDebug } from '../../effects/combat/CombatDebug'
@@ -15,7 +14,16 @@ import {
   type Preferences,
 } from '../../services/preferences'
 import { FirstPerson } from '../../player/camera/FirstPerson'
-import { InputManager, type PlayerInputSource } from '../../input/InputManager'
+import { InputManager } from '../../input/InputManager'
+import { isTouchPointer } from '../../input/TouchInput'
+import { TouchViewport } from '../../input/TouchViewport'
+import {
+  readMobilePreferences,
+  saveMobilePreferences,
+  validateMobilePreferences,
+  type MobilePreferences,
+} from '../../services/mobilePreferences'
+import { MobileQuality } from '../../rendering/MobileQuality'
 import { ArenaRenderer } from '../../rendering/Renderer'
 import { initPhysics } from '../../physics/CapsuleWorld'
 import { solarYard } from '../../world/arenas/solarYard'
@@ -25,60 +33,29 @@ import { FixedClock } from '../fixedClock'
 import { GameStateMachine, type GameState } from '../state'
 import { Session } from '../Session'
 import { Feedback } from '../../effects/Feedback'
-export interface DebugData {
-  fps: number
-  frame: number
-  physics: number
-  position: string
-  velocity: string
-  vertical: number
-  grounded: boolean
-  mode: string
-  cooldowns: string
-  objects: number
-  base: number
-  gravity: number
-  combat: readonly string[]
-}
-export interface CombatSnapshot {
-  weapon: ReturnType<WeaponController['read']>
-  feedback: ReturnType<CombatFeedback['read']>
-  kinetic: number
-}
-export interface Snapshot {
-  state: GameState
-  prefs: Preferences
-  speed: number
-  charges: number
-  totalCharges: number
-  jumps: number
-  ability: string
-  notice: string
-  debug: DebugData | null
-  combat: CombatSnapshot | null
-}
-export const initialSnapshot: Snapshot = {
-  state: 'INITIALIZING',
-  prefs: readPreferences(),
-  speed: 0,
-  charges: 2,
-  totalCharges: 2,
-  jumps: 1,
-  ability: '',
-  notice: '',
-  debug: null,
-  combat: null,
-}
+import {
+  initialSnapshot,
+  type CombatSnapshot,
+  type Snapshot,
+} from './GameSnapshot'
 export class GameEngine {
   private clock = new FixedClock()
   private machine = new GameStateMachine()
   private bus = new EventBus()
   private camera = new FirstPerson()
   private session?: Session
-  private input?: PlayerInputSource
+  private input?: InputManager
+  private viewport: TouchViewport
+  private governor?: MobileQuality
+  private contextLost = false
   private view?: ArenaRenderer
   private fx?: Feedback
-  private audio = new AudioManager(() => this.snapshot.prefs.volume)
+  private audio = new AudioManager(
+    () => this.snapshot.prefs.volume,
+    () => {
+      if (this.snapshot.mobile) this.pause()
+    },
+  )
   private combatHud?: CombatFeedback
   private combatFx?: CombatEffects
   private combatDebug?: CombatDebug
@@ -97,7 +74,7 @@ export class GameEngine {
   private listeners = new Set<() => void>()
   private abort = new AbortController()
   private debugKeys?: AbortController
-  private snapshot: Snapshot = { ...initialSnapshot, prefs: readPreferences() }
+  private snapshot: Snapshot
   readonly weaponTuning = copySniper()
   readonly tuning: MovementTuning = { ...gameConfig.movement }
   subscribe = (cb: () => void) => {
@@ -107,9 +84,60 @@ export class GameEngine {
     }
   }
   getSnapshot = () => this.snapshot
-  constructor(private canvas: HTMLCanvasElement) {
+  constructor(
+    private root: HTMLElement,
+    private canvas: HTMLCanvasElement,
+  ) {
+    this.viewport = new TouchViewport(root)
+    this.snapshot = {
+      ...initialSnapshot,
+      prefs: readPreferences(),
+      mobilePrefs: readMobilePreferences(),
+      touchAvailable: this.viewport.available,
+      portrait: this.viewport.portrait,
+    }
+    const signal = this.abort.signal
+    this.viewport.bind(
+      signal,
+      () => {
+        const touchAvailable = this.viewport.available,
+          portrait = this.viewport.portrait
+        if (
+          touchAvailable !== this.snapshot.touchAvailable ||
+          portrait !== this.snapshot.portrait
+        )
+          this.publish({ touchAvailable, portrait })
+      },
+      (screenChanged) => {
+        if (!this.snapshot.mobile) return
+        if (this.viewport.portrait) this.pause()
+        else if (screenChanged) this.input?.clearTouch()
+      },
+      () => {
+        if (this.snapshot.mobile) this.pause()
+      },
+    )
+    window.addEventListener('blur', () => this.pause(), { signal })
+    window.addEventListener('pagehide', () => this.pause(), { signal })
+    document.addEventListener(
+      'visibilitychange',
+      () => {
+        if (document.hidden) this.pause()
+      },
+      { signal },
+    )
+    root.addEventListener(
+      'contextmenu',
+      (e) => {
+        if (this.snapshot.mobile && this.machine.current === 'PLAYING')
+          e.preventDefault()
+      },
+      { signal },
+    )
     this.watch = new ResizeObserver(() => {
       this.drawMenu = true
+      if (!this.contextLost) this.view?.resize()
+      if (this.snapshot.mobile) this.input?.clearTouch()
     })
     this.watch.observe(canvas)
   }
@@ -120,6 +148,7 @@ export class GameEngine {
   private state(to: GameState) {
     if (!this.machine.transition(to)) return false
     this.clock.reset()
+    this.governor?.resetTiming()
     this.last = 0
     this.drawMenu = true
     this.publish({ state: to, notice: '' })
@@ -135,14 +164,19 @@ export class GameEngine {
         this.tuning,
         this.weaponTuning,
       )
-      this.view = new ArenaRenderer(this.canvas, solarYard)
+      this.view = new ArenaRenderer(
+        this.canvas,
+        solarYard,
+        this.viewport.preferred,
+      )
       this.weaponView = new ViewWeapon(this.view.viewmodel)
       this.targetView = new TargetView(this.view.scene, this.session.targets)
       this.combatFx = new CombatEffects(
         this.view.scene,
         this.bus,
         this.weaponView,
-        () => this.snapshot.prefs,
+        () => this.snapshot.prefs.hitstop,
+        () => this.effectsQuality,
       )
       this.combatHud = new CombatFeedback(this.bus)
       this.combatDebug = new CombatDebug(this.view.scene)
@@ -150,6 +184,7 @@ export class GameEngine {
       this.view.setQuality(this.snapshot.prefs.quality)
       this.bindDebug(this.snapshot.prefs.debug)
       this.input = new InputManager(
+        this.root,
         this.canvas,
         (x, y) =>
           this.camera.look(
@@ -158,6 +193,15 @@ export class GameEngine {
             this.snapshot.prefs,
             this.session!.combat.weapon.aiming,
           ),
+        (x, y) => {
+          const p = this.snapshot.mobilePrefs
+          const scale = this.session!.combat.weapon.aiming
+            ? this.snapshot.prefs.adsSensitivity
+            : 1
+          this.camera.touchLook(x, y, p.horizontal, p.vertical, scale)
+        },
+        () => this.snapshot.mobilePrefs,
+        () => this.acceptTouch(),
         () => this.pause(),
         (notice) => this.publish({ notice }),
       )
@@ -167,9 +211,26 @@ export class GameEngine {
         'webglcontextlost',
         (e) => {
           e.preventDefault()
-          this.fail(
-            'O contexto gráfico foi interrompido. Recarregue a arena para continuar.',
-          )
+          this.contextLost = true
+          cancelAnimationFrame(this.frame)
+          this.pause()
+          this.publish({
+            restoring: true,
+            notice: 'Conexão gráfica interrompida. Aguardando recuperação.',
+          })
+        },
+        { signal: this.abort.signal },
+      )
+      this.canvas.addEventListener(
+        'webglcontextrestored',
+        () => {
+          if (!this.contextLost || this.machine.current === 'ERROR') return
+          this.contextLost = false
+          this.view!.restore(this.snapshot.prefs.quality, this.governor)
+          this.drawMenu = true
+          this.last = 0
+          this.publish({ restoring: false, notice: '' })
+          this.frame = requestAnimationFrame(this.loop)
         },
         { signal: this.abort.signal },
       )
@@ -184,6 +245,7 @@ export class GameEngine {
   }
   private fail(message: string) {
     this.input?.stop()
+    this.audio.suspend()
     this.state('ERROR')
     this.publish({ notice: message })
   }
@@ -200,6 +262,7 @@ export class GameEngine {
   private loop = (now: number) => {
     if (
       this.dead ||
+      this.contextLost ||
       !this.view ||
       !this.session ||
       this.machine.current === 'ERROR'
@@ -209,23 +272,31 @@ export class GameEngine {
     this.last = now
     try {
       if (this.machine.current === 'PLAYING') {
-        const dbg = this.snapshot.prefs.debug
-        const start = dbg ? performance.now() : 0
+        const dbg = this.snapshot.prefs.debug,
+          governor = this.governor
+        const start = dbg || governor ? performance.now() : 0
         const alpha = this.clock.advance(dt, this.simulate)
         if (dbg) {
           this.simTime = performance.now() - start
           if (dt > 0) this.average += 0.08 * (dt - this.average)
         }
-        this.camera.draw(
-          this.view.camera,
-          this.session,
-          this.snapshot.prefs,
-          alpha,
-          dt,
-          this.combatHud!.cameraRoll(dt, this.snapshot.prefs),
-        )
-        this.drawCombat(alpha, dt)
-        this.view.draw(true)
+        const elapsed = governor ? governor.drawDelta(now) : dt
+        let work: number | null = null
+        if (elapsed >= 0) {
+          this.camera.draw(
+            this.view.camera,
+            this.session,
+            this.snapshot.prefs,
+            alpha,
+            elapsed,
+            this.combatHud!.cameraRoll(elapsed, this.snapshot.prefs),
+          )
+          this.drawCombat(alpha, elapsed)
+          this.view.draw(true)
+          if (governor) work = performance.now() - start
+        }
+        if (governor?.sample(dt, work))
+          this.view.setQuality(this.snapshot.prefs.quality, governor)
         this.hudElapsed += dt
         const weapon = this.session.combat.weapon
         const hudHz =
@@ -273,10 +344,13 @@ export class GameEngine {
         this.camera.yaw,
         this.camera.pitch,
         prefs.effects,
-        prefs.quality,
+        this.effectsQuality,
       )
     this.targetView!.draw(combat.time, alpha, prefs)
     this.combatDebug!.draw(combat.lastTrace, prefs)
+  }
+  private get effectsQuality() {
+    return this.governor?.effectsQuality ?? this.snapshot.prefs.quality
   }
   private updateHud() {
     const s = this.session!,
@@ -298,6 +372,16 @@ export class GameEngine {
         ),
       },
       speed,
+      ...(this.snapshot.mobile && {
+        dashProgress: s.player.dash.remaining.map(
+          (time) => 1 - time / this.tuning.dashRecharge,
+        ),
+        dashReady:
+          s.player.dash.available > 0 &&
+          s.player.dash.active === 0 &&
+          !s.player.slamming,
+        grounded: s.physics.contacts.grounded,
+      }),
       charges: s.player.dash.available,
       totalCharges: s.player.dash.remaining.length,
       jumps: s.player.airJumps,
@@ -318,6 +402,12 @@ export class GameEngine {
             base: this.tuning.base,
             gravity: this.tuning.gravity,
             combat: this.debugCombat(weapon, kinetic),
+            direction: [this.camera.yaw, this.camera.pitch]
+              .map((n) => n.toFixed(3))
+              .join(' / '),
+            renderProfile: this.governor
+              ? this.governor.profile + ' · DPR ' + this.governor.dpr.toFixed(2)
+              : '',
           }
         : null,
     })
@@ -376,14 +466,56 @@ export class GameEngine {
       'Efeitos ' + particles + ' partículas / ' + tracers + ' trilhas',
     ]
   }
-  play() {
-    if (!this.session || !['MENU', 'PAUSED'].includes(this.machine.current))
+  private setMobile(mobile: boolean) {
+    if (mobile === this.snapshot.mobile) return
+    this.governor = mobile
+      ? new MobileQuality(
+          this.snapshot.mobilePrefs.quality,
+          this.snapshot.mobilePrefs.maxDpr,
+          window.devicePixelRatio || 1,
+        )
+      : undefined
+    if (!this.contextLost)
+      this.view?.setQuality(this.snapshot.prefs.quality, this.governor)
+    this.drawMenu = true
+    this.publish({
+      mobile,
+      notice: this.contextLost ? this.snapshot.notice : '',
+    })
+  }
+  private acceptTouch() {
+    if (!this.snapshot.mobile) {
+      this.setMobile(true)
+      this.input?.useTouch()
+    }
+    if (this.viewport.portrait) {
+      this.pause()
+      return false
+    }
+    return true
+  }
+  play(pointerType = '') {
+    if (
+      !this.session ||
+      this.contextLost ||
+      !['MENU', 'PAUSED'].includes(this.machine.current)
+    )
       return
     const resume = this.machine.current === 'PAUSED'
+    const mobile =
+      isTouchPointer(pointerType) ||
+      (this.snapshot.mobile && resume) ||
+      (!pointerType && (this.snapshot.mobile || this.viewport.preferred))
+    this.setMobile(mobile)
+    if (mobile && this.viewport.portrait) {
+      void this.viewport.enter()
+      return
+    }
     if (!resume) this.resetSession()
     this.state('PLAYING')
     this.audio.unlock()
-    this.input!.start()
+    this.input!.start(mobile)
+    if (mobile) void this.viewport.enter()
     if (resume) this.bus.emit('GAME_RESUMED', undefined)
     this.updateHud()
   }
@@ -400,21 +532,26 @@ export class GameEngine {
     this.view!.camera.fov = this.snapshot.prefs.fov
     this.view!.camera.updateProjectionMatrix()
   }
-  restart() {
-    if (this.machine.current !== 'PAUSED') return
+  restart(pointerType = '') {
+    if (this.machine.current !== 'PAUSED' || this.contextLost) return
     this.resetSession()
-    this.play()
+    this.play(pointerType)
   }
   pause() {
     if (!this.state('PAUSED')) return
     this.input!.stop()
     this.session!.combat.weapon.setAim(false, this.session!.combat.time)
-    this.audio.reset()
+    this.audio.suspend()
+    Object.assign(this.session!.previous, this.session!.physics.feet)
+    this.session!.previousEye = this.session!.eye
     this.bus.emit('GAME_PAUSED', undefined)
   }
   menu() {
+    if (this.snapshot.mobile && this.viewport.portrait) this.setMobile(false)
+    this.viewport.releaseOrientation()
     if (!this.state('MENU')) return
     this.input!.stop()
+    this.audio.suspend()
     this.view!.debug(this.session!.physics, false)
     this.combatFx!.reset()
   }
@@ -462,12 +599,34 @@ export class GameEngine {
   preferences(patch: Partial<Preferences>) {
     const prefs = { ...this.snapshot.prefs, ...patch }
     if (patch.debug !== undefined) this.bindDebug(prefs.debug)
-    if (patch.quality) this.view?.setQuality(prefs.quality)
+    if (patch.quality && !this.contextLost)
+      this.view?.setQuality(prefs.quality, this.governor)
     if (!prefs.debug && this.session)
       this.view?.debug(this.session.physics, false)
     savePreferences(prefs)
     this.drawMenu = true
     this.publish({ prefs, debug: null })
+  }
+  mobilePreferences(patch: Partial<MobilePreferences>) {
+    const mobilePrefs = validateMobilePreferences({
+      ...this.snapshot.mobilePrefs,
+      ...patch,
+    })
+    if (
+      this.snapshot.mobile &&
+      (patch.quality !== undefined || patch.maxDpr !== undefined)
+    ) {
+      this.governor = new MobileQuality(
+        mobilePrefs.quality,
+        mobilePrefs.maxDpr,
+        window.devicePixelRatio || 1,
+      )
+      if (!this.contextLost)
+        this.view?.setQuality(this.snapshot.prefs.quality, this.governor)
+      this.drawMenu = true
+    }
+    saveMobilePreferences(mobilePrefs)
+    this.publish({ mobilePrefs })
   }
   async fullscreen() {
     try {
@@ -484,6 +643,7 @@ export class GameEngine {
     this.abort.abort()
     this.debugKeys?.abort()
     this.watch.disconnect()
+    this.viewport.releaseOrientation()
     this.input?.dispose()
     this.fx?.dispose()
     this.off.forEach((fn) => fn())

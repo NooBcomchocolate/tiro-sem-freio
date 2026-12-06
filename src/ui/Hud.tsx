@@ -1,5 +1,5 @@
 import { CombatHud } from './CombatHud'
-import type { Snapshot } from '../core/engine/GameEngine'
+import type { Snapshot } from '../core/engine/GameSnapshot'
 import { Icon } from './Icons'
 export function Hud({ s, pause }: { s: Snapshot; pause: () => void }) {
   const d = s.debug
@@ -16,7 +16,7 @@ export function Hud({ s, pause }: { s: Snapshot; pause: () => void }) {
       >
         <Icon name="pause" />
       </button>
-      {s.combat && <CombatHud combat={s.combat} />}
+      {s.combat && <CombatHud combat={s.combat} mobile={s.mobile} />}
       <div className="ability">{s.ability}</div>
       <div className="telemetry">
         <strong>{s.speed.toFixed(1)}</strong>
@@ -46,6 +46,9 @@ export function Hud({ s, pause }: { s: Snapshot; pause: () => void }) {
               d.fps + ' FPS   ' + d.frame.toFixed(2) + ' ms',
               'Física  ' + d.physics.toFixed(2) + ' ms',
               'Pos.    ' + d.position,
+              ...(s.mobile
+                ? ['Visão   ' + d.direction, 'Perfil  ' + d.renderProfile]
+                : []),
               'Vel.    ' + d.velocity,
               'H / V   ' + s.speed.toFixed(1) + ' / ' + d.vertical.toFixed(1),
               'Solo    ' + (d.grounded ? 'sim' : 'não'),

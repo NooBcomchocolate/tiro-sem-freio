@@ -2,7 +2,7 @@
 
 ## Fluxo da sessão
 
-A entrada fornece `Fire` no botão esquerdo, `Aim` no direito e `Reload` em R. Disparo e recarga consomem a borda de acionamento e ADS acompanha o botão mantido. A captura do mouse ou o arraste habilitam o jogo. No arraste, o clique esquerdo curto dispara ao soltar e o direito continua acionando ADS.
+A entrada fornece `Fire` no botão esquerdo, `Aim` no direito e `Reload` em R. Em touch, **Tiro**, **Mira** e **Recarga** alimentam as mesmas ações. Disparo e recarga consomem a borda de acionamento e ADS acompanha o botão mantido. A captura do mouse ou o arraste habilitam o jogo. No arraste, o clique esquerdo curto dispara ao soltar e o direito continua acionando ADS.
 
 `Session` avança a 60 Hz. Após atualizar os alvos, resolver a cápsula e tratar o pouso, entrega o estado à camada de combate. `WeaponController` gerencia munição, cadência, ADS e instâncias de `ActiveReload`. `CombatSystem` monta o contexto do tiro, encadeia `Hitscan` e `DamageResolver` e emite os eventos. Pausar conserva o tempo simulado da recarga e dos cooldowns. Reiniciar limpa a arma, o bônus, os alvos e o contexto. Cair da arena reposiciona o jogador durante a mesma sessão de treino.
 
@@ -41,7 +41,7 @@ A assistência só tenta corrigir um disparo direto sem acerto. Uma consulta de 
 | Falha     | Fora das janelas                             | Acrescenta 0,5 s ao fim normal.                              |
 | Normal    | Aguarda o fim                                | Repõe o carregador.                                          |
 
-Uma tentativa ativa é consumida por ciclo. Segurar a tecla conserva apenas o primeiro acionamento. Recarga exige carregador incompleto e bloqueia disparos enquanto durar. Pressionar disparo com o carregador vazio inicia uma recarga e emite o evento de acionamento vazio. O bônus pendente é consumido por um disparo válido mesmo que ele erre. Uma recarga perfeita substitui o valor do bônus pendente, sem acúmulo.
+Uma tentativa ativa é consumida por ciclo. Segurar a tecla ou o botão touch conserva apenas o primeiro acionamento. Recarga exige carregador incompleto e bloqueia disparos enquanto durar. Pressionar disparo com o carregador vazio inicia uma recarga e emite o evento de acionamento vazio. O bônus pendente é consumido por um disparo válido mesmo que ele erre. Uma recarga perfeita substitui o valor do bônus pendente, sem acúmulo.
 
 ## Dano e origem
 

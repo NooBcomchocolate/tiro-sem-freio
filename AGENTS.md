@@ -37,3 +37,11 @@
 2. Execute `npm run build`. Para mudanças de UI, inputs ou ciclo de vida, execute também `npm run test:browser` sobre esse build.
 3. Valide retorno ao menu, pausa, perda de captura e múltiplos reinícios. Ao modificar a física, compare as cadências de 30, 60 e 144 FPS e exercite as combinações com colliders reais.
 4. Atualize os documentos relevantes. Registre o ambiente testado, resultados observados e lacunas de verificação.
+
+## Entrada touch e validação mobile
+
+- Registre ações semânticas em `src/config/game.ts`. O adaptador touch registra controles disponíveis em `src/input/touchControls.ts`. Mantenha o HUD ligado a estados e recursos derivados da sessão.
+- Trate captura, cancelamento e liberação por Pointer ID. Preserve bordas até o consumo pela simulação e limpe a entrada em interrupções. Mantenha as mudanças visuais contínuas dos gestos fora do React.
+- Persista preferências touch no registro versionado `tsf.mobile`. Guarde coordenadas relativas à área segura e valide tamanho e colisões com o HUD ao carregar ou editar o layout.
+- Aplique os perfis mobile no renderizador. Preserve o passo fixo, a quantidade de entidades e sinais visuais relevantes para gameplay.
+- Execute a suíte Playwright touch nas cinco dimensões de `docs/MOBILE.md`. Registre separadamente validações emuladas, verificações em hardware físico e lacunas de compatibilidade.

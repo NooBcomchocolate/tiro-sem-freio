@@ -1,3 +1,18 @@
+export const gameActions = [
+  'MoveForward',
+  'MoveBackward',
+  'MoveLeft',
+  'MoveRight',
+  'Jump',
+  'Dash',
+  'Crouch',
+  'Pause',
+  'Fire',
+  'Aim',
+  'Reload',
+] as const
+export type Action = (typeof gameActions)[number]
+
 export const gameConfig = {
   physics: {
     hz: 60,
@@ -47,6 +62,7 @@ export const gameConfig = {
   camera: {
     pitchLimit: 87,
     mouseScale: 0.002,
+    touchScale: 0.006,
     speedFov: 9,
     dashFov: 6,
     tilt: 2.2,
@@ -56,7 +72,7 @@ export const gameConfig = {
     landDip: 0.14,
   },
   input: {
-    buttons: { 0: 'Fire', 2: 'Aim' },
+    buttons: { 0: 'Fire', 2: 'Aim' } satisfies Record<number, Action>,
     bindings: {
       KeyW: 'MoveForward',
       KeyS: 'MoveBackward',
@@ -67,7 +83,7 @@ export const gameConfig = {
       ControlLeft: 'Crouch',
       Escape: 'Pause',
       KeyR: 'Reload',
-    },
+    } satisfies Record<string, Action>,
   },
   render: {
     near: 0.06,
@@ -86,6 +102,3 @@ export type MovementTuning = {
   -readonly [K in keyof typeof gameConfig.movement]: number
 }
 export type Quality = keyof typeof gameConfig.render.profiles
-export type Action =
-  | (typeof gameConfig.input.bindings)[keyof typeof gameConfig.input.bindings]
-  | (typeof gameConfig.input.buttons)[keyof typeof gameConfig.input.buttons]

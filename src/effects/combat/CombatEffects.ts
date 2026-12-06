@@ -1,8 +1,8 @@
 import * as T from 'three'
 import type { EventBus } from '../../core/events'
 import { combatConfig } from '../../config/combat'
+import type { Quality } from '../../config/game'
 import type { Vec3 } from '../../shared/math'
-import type { Preferences } from '../../services/preferences'
 import type { ViewWeapon } from './ViewWeapon'
 
 const c = combatConfig.feedback
@@ -58,7 +58,8 @@ export class CombatEffects {
     scene: T.Scene,
     events: EventBus,
     model: ViewWeapon,
-    prefs: () => Preferences,
+    hitstopEnabled: () => boolean,
+    private effectsQuality: () => Quality,
   ) {
     this.cloud.instanceMatrix.setUsage(T.DynamicDrawUsage)
     this.cloud.frustumCulled = false
@@ -94,7 +95,6 @@ export class CombatEffects {
             0.055,
             c.impact,
             colors.surface,
-            prefs(),
           )
       }),
       events.on('HIT_CONFIRMED', ({ critical, context }) => {
@@ -107,11 +107,9 @@ export class CombatEffects {
           0.07,
           c.impact,
           critical ? colors.critical : colors.body,
-          prefs(),
         )
       }),
       events.on('TARGET_ELIMINATED', ({ critical, context, finalDamage }) => {
-        const p = prefs()
         const { position, direction } = context.impact
         const intensity = Math.min(2, Math.sqrt(finalDamage / 100))
         this.burst(
@@ -122,10 +120,9 @@ export class CombatEffects {
           0.17,
           c.fragments,
           critical ? colors.critical : colors.armor,
-          p,
           true,
         )
-        if (critical && p.hitstop) this.hitstop = c.hitstop
+        if (critical && hitstopEnabled()) this.hitstop = c.hitstop
       }),
     ]
   }
@@ -138,12 +135,11 @@ export class CombatEffects {
     size: number,
     lifetime: number,
     color: T.Color,
-    prefs: Preferences,
     fragments = false,
   ) {
-    const quality =
-      prefs.quality === 'Baixa' ? 0.45 : prefs.quality === 'Média' ? 0.8 : 1
-    let left = Math.ceil(count * quality)
+    const quality = this.effectsQuality()
+    const density = quality === 'Baixa' ? 0.45 : quality === 'Média' ? 0.8 : 1
+    let left = Math.ceil(count * density)
     for (const particle of this.particles) {
       if (left <= 0) break
       if (particle.life > 0) continue

@@ -1,26 +1,37 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { GameEngine, initialSnapshot } from '../core/engine/GameEngine'
+import type { GameEngine } from '../core/engine/GameEngine'
+import { initialSnapshot } from '../core/engine/GameSnapshot'
 import { Brand, Icon, type Glyph } from './Icons'
 import { Settings } from './Settings'
 import { Controls } from './Controls'
 import { Hud } from './Hud'
+import { TouchControls } from './TouchControls'
 const idleSubscribe = () => () => {}
 const initial = () => initialSnapshot
+const errorSnapshot = {
+  ...initialSnapshot,
+  state: 'ERROR' as const,
+  notice: 'Falha ao carregar a arena. Verifique a conexão e tente novamente.',
+}
+const failed = () => errorSnapshot
 function MenuButton({
   icon,
   children,
   onClick,
   primary = false,
+  disabled = false,
 }: {
   icon: Glyph
   children: React.ReactNode
-  onClick: () => void
+  onClick: React.MouseEventHandler<HTMLButtonElement>
   primary?: boolean
+  disabled?: boolean
 }) {
   return (
     <button
       className={primary ? 'primary menu-button' : 'secondary menu-button'}
       onClick={onClick}
+      disabled={disabled}
     >
       <Icon name={icon} size={primary ? 23 : 19} />
       <span>{children}</span>
@@ -29,28 +40,47 @@ function MenuButton({
   )
 }
 function App() {
-  const canvas = useRef<HTMLCanvasElement>(null),
+  const root = useRef<HTMLElement>(null),
+    canvas = useRef<HTMLCanvasElement>(null),
+    touchArea = useRef<HTMLDivElement>(null),
+    lastPointer = useRef(''),
     savedVolume = useRef(0.55)
   const [engine, setEngine] = useState<GameEngine | null>(null),
     [settings, setSettings] = useState(false),
-    [full, setFull] = useState(false)
+    [full, setFull] = useState(false),
+    [loadFailed, setLoadFailed] = useState(false)
   useEffect(() => {
-    const e = new GameEngine(canvas.current!)
-    setEngine(e)
-    void e.init()
+    let alive = true
+    let engine: GameEngine | undefined
+    void import('../core/engine/GameEngine')
+      .then(({ GameEngine }) => {
+        if (!alive) return
+        engine = new GameEngine(root.current!, canvas.current!)
+        setEngine(engine)
+        void engine.init()
+      })
+      .catch(() => {
+        if (alive) setLoadFailed(true)
+      })
     const change = () => setFull(!!document.fullscreenElement)
     document.addEventListener('fullscreenchange', change)
     return () => {
-      e.dispose()
+      alive = false
+      engine?.dispose()
       document.removeEventListener('fullscreenchange', change)
     }
   }, [])
   const s = useSyncExternalStore(
     engine?.subscribe ?? idleSubscribe,
-    engine?.getSnapshot ?? initial,
+    engine?.getSnapshot ?? (loadFailed ? failed : initial),
   )
   const playing = s.state === 'PLAYING',
     paused = s.state === 'PAUSED'
+  const rotate = s.mobile && s.portrait && s.state !== 'ERROR'
+  const pointer = (e: React.MouseEvent) =>
+    e.detail === 0
+      ? ''
+      : (e.nativeEvent as PointerEvent).pointerType || lastPointer.current
   const toggleSound = () => {
     if (s.prefs.volume > 0) {
       savedVolume.current = s.prefs.volume
@@ -58,9 +88,27 @@ function App() {
     } else engine?.preferences({ volume: savedVolume.current })
   }
   return (
-    <main className={playing ? 'game active' : 'game'}>
+    <main
+      ref={root}
+      className={`game${playing ? ' active' : ''}${s.touchAvailable ? ' touch-capable' : ''}${s.mobile ? ' mobile' : ''}`}
+      onPointerDownCapture={(e) => {
+        lastPointer.current = e.pointerType
+      }}
+    >
       <canvas ref={canvas} aria-label="Arena 3D Pátio Solar" />
-      {playing ? (
+      {rotate ? (
+        <section className="rotate-screen" aria-label="Orientação da tela">
+          <Icon name="expand" size={25} />
+          <h2>GIRE O CELULAR</h2>
+          <p>Use a tela na horizontal para jogar.</p>
+          <button
+            className="secondary mobile-option"
+            onClick={() => engine?.menu()}
+          >
+            {paused ? 'Menu principal' : 'Voltar'}
+          </button>
+        </section>
+      ) : playing ? (
         <Hud s={s} pause={() => engine?.pause()} />
       ) : (
         <div className={'shell' + (paused ? ' paused' : '')}>
@@ -114,11 +162,16 @@ function App() {
                   <MenuButton
                     primary
                     icon="play"
-                    onClick={() => engine?.play()}
+                    disabled={s.restoring}
+                    onClick={(e) => engine?.play(pointer(e))}
                   >
                     Continuar
                   </MenuButton>
-                  <MenuButton icon="reset" onClick={() => engine?.restart()}>
+                  <MenuButton
+                    icon="reset"
+                    disabled={s.restoring}
+                    onClick={(e) => engine?.restart(pointer(e))}
+                  >
                     Reiniciar
                   </MenuButton>
                   <MenuButton icon="sliders" onClick={() => setSettings(true)}>
@@ -146,8 +199,8 @@ function App() {
                 <div className="menu-actions">
                   <button
                     className="primary menu-button"
-                    disabled={s.state !== 'MENU'}
-                    onClick={() => engine?.play()}
+                    disabled={s.state !== 'MENU' || s.restoring}
+                    onClick={(e) => engine?.play(pointer(e))}
                   >
                     <Icon name="play" size={23} />
                     <span>
@@ -172,20 +225,47 @@ function App() {
             </div>
           </div>
           <Controls />
+          <div className="touch-guide">
+            Joystick para mover. Arraste para olhar. Use Mira, Tiro e Recarga.
+          </div>
         </div>
       )}
-      {s.notice && (
+      {s.touchAvailable && (
+        <TouchControls
+          area={touchArea}
+          visible={playing && s.mobile && !rotate}
+          p={s.mobilePrefs}
+          dashProgress={s.dashProgress}
+          dashReady={s.dashReady}
+          jumps={s.jumps}
+          grounded={s.grounded}
+          aiming={s.combat?.weapon.ads ?? false}
+          reloading={!!s.combat?.weapon.reload}
+        />
+      )}
+      {s.notice && !rotate && (
         <div
           className={'notice' + (s.state === 'ERROR' ? ' error' : '')}
           role="status"
         >
           {s.notice}
+          {s.restoring && (
+            <button
+              className="secondary mobile-option"
+              onClick={() => location.reload()}
+            >
+              Recarregar arena
+            </button>
+          )}
         </div>
       )}
       {settings && engine && (
         <Settings
           engine={engine}
           p={s.prefs}
+          mobile={s.touchAvailable ? s.mobilePrefs : undefined}
+          preferTouch={s.mobile || matchMedia('(pointer: coarse)').matches}
+          touchArea={touchArea}
           close={() => setSettings(false)}
         />
       )}

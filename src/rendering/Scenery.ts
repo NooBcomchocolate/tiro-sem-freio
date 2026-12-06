@@ -7,6 +7,8 @@ import { dark, type Drawing } from './environment/drawing'
 import { makeSurface, mark, tones } from './surface'
 
 export class Scenery {
+  private sun: T.DirectionalLight
+  private quarry: T.Mesh[]
   private batches = new Map<string, T.Matrix4[]>()
   private matrix = new T.Object3D()
   private cube = new T.BoxGeometry(1, 1, 1)
@@ -18,7 +20,7 @@ export class Scenery {
     private scene: T.Scene,
     arena: Arena,
   ) {
-    lightYard(this.scene)
+    this.sun = lightYard(this.scene)
     for (const b of arena.blocks) {
       this.box(
         b.at.x,
@@ -53,7 +55,7 @@ export class Scenery {
     }
     makeCollector(drawing)
     markCourse(drawing)
-    makeQuarry(drawing)
+    this.quarry = makeQuarry(drawing)
     for (const pad of arena.pads) {
       const group = new T.Group()
       group.position.set(pad.at.x, pad.at.y + 0.025, pad.at.z)
@@ -99,6 +101,17 @@ export class Scenery {
       this.scene.add(group)
     }
     this.flush()
+  }
+  detail(shadow: number, layers: number) {
+    const s = this.sun.shadow
+    if (shadow && s.mapSize.x !== shadow) {
+      s.map?.dispose()
+      s.map = null
+      s.mapSize.set(shadow, shadow)
+    }
+    this.quarry.forEach((mesh, index) => {
+      mesh.visible = index < layers
+    })
   }
   private mat(color: string) {
     let m = this.materials.get(color)

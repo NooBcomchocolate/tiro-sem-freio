@@ -416,7 +416,7 @@ summary {
   display: block;
   margin: 17px 0;
 }
-.range-row output {
+.range-row .range-value {
   font: 11px var(--mono);
   color: #ff9a6f;
 }

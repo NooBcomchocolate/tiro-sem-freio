@@ -20,9 +20,24 @@ export class FirstPerson {
   }
   look(dx: number, dy: number, p: Preferences, ads = false) {
     const k = settings.mouseScale * p.sensitivity * (ads ? p.adsSensitivity : 1)
-    this.yaw -= dx * k
+    this.rotate(dx * k, dy * k)
+  }
+  touchLook(
+    dx: number,
+    dy: number,
+    horizontal: number,
+    vertical: number,
+    adsScale = 1,
+  ) {
+    this.rotate(
+      dx * horizontal * settings.touchScale * adsScale,
+      dy * vertical * settings.touchScale * adsScale,
+    )
+  }
+  private rotate(dx: number, dy: number) {
+    this.yaw -= dx
     this.pitch = clamp(
-      this.pitch - dy * k,
+      this.pitch - dy,
       -radians(settings.pitchLimit),
       radians(settings.pitchLimit),
     )

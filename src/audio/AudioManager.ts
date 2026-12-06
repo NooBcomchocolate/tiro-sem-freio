@@ -14,11 +14,20 @@ export class AudioManager {
   private noise: AudioBuffer | null = null
   private voices = new Set<AudioScheduledSourceNode>()
 
-  constructor(private volume: () => number) {}
+  constructor(
+    private volume: () => number,
+    private onInterrupt?: () => void,
+  ) {}
 
   unlock() {
     try {
-      this.context ??= new AudioContext()
+      if (!this.context) {
+        this.context = new AudioContext()
+        this.context.onstatechange = () => {
+          if (String(this.context?.state) === 'interrupted')
+            this.onInterrupt?.()
+        }
+      }
       void this.context.resume().catch(() => {})
     } catch {
       /* A sessão também funciona em dispositivos sem Web Audio. */
@@ -107,9 +116,17 @@ export class AudioManager {
     this.voices.clear()
   }
 
+  suspend() {
+    this.reset()
+    void this.context?.suspend().catch(() => {})
+  }
+
   dispose() {
     this.reset()
-    void this.context?.close().catch(() => {})
+    if (this.context) {
+      this.context.onstatechange = null
+      void this.context.close().catch(() => {})
+    }
     this.context = null
     this.noise = null
   }
