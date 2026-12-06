@@ -1,0 +1,31 @@
+# Instruções para o projeto
+
+## Estrutura
+
+- Mantenha a simulação em TypeScript strict e use metros, segundos e m/s. Rotacione a câmera em radianos internamente e apresente o FOV em graus.
+- O GameEngine compõe os sistemas e controla o ciclo de vida. A Session possui o mundo físico e o controlador. O React compõe menus, configurações e HUD.
+- Separe definições de arena, colliders, detecção de interações e representação visual. Atualize a definição compartilhada quando alterar uma superfície jogável.
+- Preserve módulos pequenos com responsabilidades identificáveis. Adicione módulos de gameplay quando a etapa correspondente exigir seu comportamento.
+
+## Alterações na simulação
+
+- Execute lógica física e temporizadores de habilidades apenas no passo fixo. O render pode interpolar e ler a simulação.
+- Consuma ações semânticas. O dispositivo de entrada converte teclado e mouse em intenção de movimento. Um novo dispositivo pode implementar PlayerInputSource.
+- Coordene a escrita de velocidade em PlayerMovementController. Resolva prioridades antes da movimentação da cápsula e trate o resultado das colisões depois.
+- Centralize parâmetros de balanceamento em `src/config/game.ts`. A Session recebe a configuração efetiva. Ajustes temporários de desenvolvimento vivem na instância e são descartados ao recarregar.
+- Prefira chamadas de métodos para operações de cada tick. Use GameEvents para acontecimentos discretos com payload tipado. Guarde e execute os cancelamentos das inscrições.
+- Preserve as cinco sequências de integração documentadas em MOVEMENT. Inclua uma regressão específica ao corrigir consumo duplicado, perda de momentum ou colisões.
+
+## Recursos e persistência
+
+- Cada sistema é responsável por encerrar suas assinaturas, listeners e recursos. Um único GameEngine possui o RAF. Reiniciar reposiciona o jogador e recompõe os recursos da sessão sobre a arena existente.
+- Reutilize materiais, geometrias e instâncias estáticas. Libere buffers, texturas, materiais, observadores, áudio e mundo Rapier no encerramento.
+- Guarde apenas preferências persistentes em localStorage. Valide dados antigos, corrompidos e indisponibilidade de armazenamento.
+- Inspecione mudanças existentes com Git antes de editar. Alterações destrutivas exigem justificativa e autorização. Preserve o histórico e os arquivos do usuário.
+
+## Verificação
+
+1. Execute `npm run typecheck`, `npm run lint` e `npm test`.
+2. Execute `npm run build`. Para mudanças de UI, inputs ou ciclo de vida, execute também `npm run test:browser` sobre esse build.
+3. Valide retorno ao menu, pausa, perda de captura e múltiplos reinícios. Ao modificar a física, compare as cadências de 30, 60 e 144 FPS e exercite as combinações com colliders reais.
+4. Atualize os documentos relevantes. Registre o ambiente testado, resultados observados e lacunas de verificação.
