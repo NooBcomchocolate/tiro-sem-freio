@@ -7,7 +7,9 @@ export class DashCharges {
     this.remaining = Array.from({ length: config.dashCharges }, () => 0)
   }
   get available() {
-    return this.remaining.filter((t) => t === 0).length
+    let ready = 0
+    for (const time of this.remaining) if (time === 0) ready++
+    return ready
   }
   tick(dt: number) {
     this.active = Math.max(0, this.active - dt)

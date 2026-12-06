@@ -6,7 +6,7 @@ import type { Preferences } from '../../services/preferences'
 const settings = gameConfig.camera
 export class FirstPerson {
   yaw = 0
-  private pitch = 0
+  pitch = 0
   private eye = gameConfig.physics.standing - settings.eyeMargin
   private dip = 0
   private roll = 0
@@ -19,9 +19,18 @@ export class FirstPerson {
   }
   look(dx: number, dy: number, p: Preferences) {
     const k = settings.mouseScale * p.sensitivity
-    this.yaw -= dx * k
+    this.rotate(dx * k, dy * k)
+  }
+  touchLook(dx: number, dy: number, horizontal: number, vertical: number) {
+    this.rotate(
+      dx * horizontal * settings.touchScale,
+      dy * vertical * settings.touchScale,
+    )
+  }
+  private rotate(dx: number, dy: number) {
+    this.yaw -= dx
     this.pitch = clamp(
-      this.pitch - dy * k,
+      this.pitch - dy,
       -radians(settings.pitchLimit),
       radians(settings.pitchLimit),
     )

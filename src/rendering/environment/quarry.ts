@@ -31,9 +31,11 @@ export function lightYard(scene: T.Scene) {
   sun.shadow.normalBias = 0.04
   sun.shadow.bias = -0.00025
   scene.add(sun)
+  return sun
 }
 export function makeQuarry(drawing: Drawing) {
   const rand = random(73)
+  const layers: T.Mesh[] = []
   // A low-poly escarpment around a dry quarry. All terrain outside the course is scenery.
   for (let layer = 0; layer < 3; layer++) {
     const n = 92,
@@ -78,16 +80,16 @@ export function makeQuarry(drawing: Drawing) {
     g.setAttribute('position', new T.Float32BufferAttribute(positions, 3))
     g.setAttribute('color', new T.Float32BufferAttribute(colors, 3))
     g.computeVertexNormals()
-    drawing.scene.add(
-      new T.Mesh(
-        g,
-        new T.MeshStandardMaterial({
-          vertexColors: true,
-          side: T.DoubleSide,
-          flatShading: true,
-        }),
-      ),
+    const mesh = new T.Mesh(
+      g,
+      new T.MeshStandardMaterial({
+        vertexColors: true,
+        side: T.DoubleSide,
+        flatShading: true,
+      }),
     )
+    layers.push(mesh)
+    drawing.scene.add(mesh)
   }
   const far: Finish = 'rust'
   for (let i = 0; i < 15; i++) {
@@ -98,4 +100,5 @@ export function makeQuarry(drawing: Drawing) {
     drawing.box(x, h - 1.8, z, 7, 0.6, 8, '#756f61')
   }
   drawing.box(0, -9.5, 0, 330, 1, 330, '#ac9272')
+  return layers
 }

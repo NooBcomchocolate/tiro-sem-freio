@@ -1,0 +1,339 @@
+.game {
+  --safe-top: calc(env(safe-area-inset-top, 0px) + 8px);
+  --safe-right: calc(env(safe-area-inset-right, 0px) + 8px);
+  --safe-bottom: calc(env(safe-area-inset-bottom, 0px) + 8px);
+  --safe-left: calc(env(safe-area-inset-left, 0px) + 8px);
+}
+.game.touch-capable,
+.game.mobile {
+  width: 100%;
+  height: 100vh;
+  height: 100dvh;
+  overscroll-behavior: none;
+}
+.game.mobile.active {
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.game:fullscreen {
+  height: 100%;
+  width: 100%;
+}
+.touch-area {
+  position: absolute;
+  inset: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);
+  pointer-events: none;
+}
+.touch-control,
+.layout-piece {
+  position: absolute;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  transform: translate(-50%, -50%);
+  border: 1px solid #fde8d593;
+  border-radius: 50%;
+  color: #fff3e5;
+  background: #15201ddb;
+  touch-action: none;
+}
+.touch-control {
+  opacity: var(--control-opacity);
+  pointer-events: auto;
+  text-shadow: 0 1px 2px #090c0a;
+}
+.touch-action {
+  font: 700 clamp(11px, 2.9dvh, 14px)/1 var(--display);
+  text-transform: uppercase;
+  letter-spacing: 0.035em;
+  padding: 0;
+  gap: 3px;
+}
+.touch-control[data-pressed='true'] {
+  background: #7d3927;
+  border-color: #ffbe98;
+  opacity: 1;
+}
+.touch-action:active:not(:disabled) {
+  transform: translate(-50%, -50%);
+}
+.touch-action[data-ready='false']:not([data-pressed]) {
+  border-color: #978a78;
+}
+.touch-action small {
+  color: #ffe0c0;
+  font: 8px/1 var(--mono);
+}
+.touch-charges {
+  display: flex;
+  gap: 2px;
+  max-width: 88%;
+}
+.touch-charges i {
+  width: 9px;
+  height: 3px;
+  background: linear-gradient(
+    90deg,
+    #ffad77 var(--charge),
+    #54625a var(--charge)
+  );
+}
+.air-jump {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #728075;
+}
+.air-jump[data-ready='true'] {
+  background: #d4f2a6;
+}
+.joystick {
+  background: #18211d7d;
+  translate: var(--float-x, 0px) var(--float-y, 0px);
+}
+.joystick[data-pressed='true'] {
+  background: #38261dbd;
+}
+.stick-knob {
+  width: 38%;
+  aspect-ratio: 1;
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  border: 1px solid #ffe1c69c;
+  border-radius: 50%;
+  background: #a7816688;
+  transform: translate(-50%, -50%);
+  translate: var(--stick-x, 0px) var(--stick-y, 0px);
+  pointer-events: none;
+}
+.floating-stick-zone {
+  position: absolute;
+  inset: 34% 50% 0 0;
+  pointer-events: auto;
+  touch-action: none;
+}
+.floating-stick-zone[data-hand='left'] {
+  inset-inline: 50% 0;
+}
+.joystick[data-mode='floating']:not([data-pressed]) {
+  opacity: calc(var(--control-opacity) * 0.48);
+}
+.mobile .hud-location {
+  display: none;
+}
+.mobile .hud-pause {
+  top: var(--safe-top);
+  right: var(--safe-right);
+  width: 48px;
+  height: 48px;
+  background: #15201dd9;
+}
+.mobile .telemetry {
+  top: var(--safe-top);
+  left: var(--safe-left);
+  bottom: auto;
+  padding: 4px 8px;
+  height: 30px;
+  gap: 10px;
+}
+.mobile .telemetry strong {
+  font-size: 22px;
+}
+.mobile .telemetry > span {
+  margin: 0 0 2px -5px;
+  font-size: 10px;
+}
+.mobile .telemetry > i,
+.mobile .telemetry > div {
+  display: none;
+}
+.mobile .ability {
+  top: calc(50% + 24px);
+  font-size: 13px;
+}
+.mobile .debug {
+  top: calc(var(--safe-top) + 34px);
+  left: var(--safe-left);
+  padding: 3px 6px;
+  font-size: 8px;
+  max-width: 42vw;
+  max-height: 30%;
+  overflow: hidden;
+}
+.mobile .debug pre {
+  margin: 3px 0 0;
+  line-height: 1.15;
+}
+.touch-guide {
+  display: none;
+}
+.rotate-screen {
+  position: absolute;
+  inset: 0;
+  padding: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-direction: column;
+  text-align: center;
+  background: #151f1ce8;
+}
+.rotate-screen > svg {
+  color: var(--orange);
+  transform: rotate(90deg);
+}
+.rotate-screen h2 {
+  margin-bottom: 0;
+}
+.rotate-screen p,
+.layout-editor p {
+  color: #d6dbce;
+  line-height: 1.35;
+  font-size: 13px;
+}
+.layout-dialog {
+  width: min(740px, 94vw);
+}
+.settings-sections {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.mobile-option {
+  min-height: 44px;
+  padding: 6px 12px;
+  border-radius: 2px;
+  font-size: 13px;
+}
+.settings-sections button[aria-pressed='true'],
+.layout-piece[aria-pressed='true'] {
+  border-color: var(--orange);
+  color: #ffbd99;
+}
+.layout-preview {
+  position: relative;
+  margin-inline: auto;
+  overflow: hidden;
+  background: #24312c;
+  outline: 1px dashed #aa9079;
+  touch-action: none;
+  user-select: none;
+}
+.layout-hud,
+.layout-pause {
+  position: absolute;
+  top: 4px;
+  color: #cfc5af;
+  font: 8px/1.2 var(--mono);
+}
+.layout-hud {
+  left: 6px;
+}
+.layout-pause {
+  right: 6px;
+}
+.layout-piece {
+  cursor: grab;
+  font: 700 11px/1 var(--display);
+  padding: 0;
+}
+.layout-piece:active:not(:disabled) {
+  cursor: grabbing;
+  transform: translate(-50%, -50%);
+}
+.touch-options select,
+.touch-capable dialog button.icon-btn {
+  min-height: 44px;
+}
+.touch-capable dialog {
+  max-height: calc(100dvh - var(--safe-top) - var(--safe-bottom));
+  max-width: calc(100vw - var(--safe-left) - var(--safe-right));
+  margin: auto;
+  overscroll-behavior: contain;
+}
+.touch-capable .shell {
+  padding-left: max(var(--safe-left), 22px);
+  padding-right: max(var(--safe-right), 22px);
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+.touch-capable .arena-id {
+  right: max(var(--safe-right), 22px);
+}
+@media (pointer: coarse) {
+  .touch-capable .controls {
+    display: none;
+  }
+  .touch-capable .touch-guide {
+    display: flex;
+    align-items: center;
+    height: var(--bottom);
+    border-top: 1px solid #f2efe43c;
+    color: #d6dbce;
+    font: 11px var(--mono);
+  }
+  .touch-capable .menu-button {
+    min-height: 44px;
+  }
+  .touch-capable .tools button {
+    height: 44px;
+    min-width: 44px;
+  }
+  .touch-capable .range-row input {
+    height: 24px;
+    margin-top: 3px;
+  }
+}
+@media (pointer: coarse) and (max-height: 460px) {
+  .touch-capable .shell {
+    --bottom: 29px;
+  }
+  .touch-capable .paused .eyebrow {
+    display: none;
+  }
+  .touch-capable .paused h1 {
+    margin-bottom: 5px;
+    font-size: clamp(31px, 10dvh, 45px);
+  }
+  .touch-capable .paused .menu-actions {
+    width: min(350px, 68vw);
+    grid-template-columns: 1fr 1fr;
+  }
+  .touch-capable .paused .menu-button {
+    padding-inline: 9px;
+    gap: 5px;
+    white-space: nowrap;
+  }
+  .touch-capable .arena-id {
+    bottom: calc(var(--safe-bottom) + 36px);
+  }
+  .touch-capable dialog {
+    padding: 12px 17px;
+  }
+  .touch-capable dialog h2 {
+    margin: 1px 0 8px;
+    font-size: 29px;
+  }
+  .layout-editor p {
+    margin: 5px 0;
+  }
+}
+@media (pointer: coarse) and (orientation: portrait) {
+  .touch-capable .arena-id {
+    bottom: calc(var(--safe-bottom) + 88px);
+  }
+  .touch-capable .brand span,
+  .touch-capable .brand i {
+    display: none;
+  }
+}
+
+.notice .mobile-option {
+  display: block;
+  margin: 5px auto 0;
+}

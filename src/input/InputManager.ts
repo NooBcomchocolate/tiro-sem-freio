@@ -1,35 +1,10 @@
-import { gameConfig, type Action } from '../config/game'
-import { unitXZ } from '../shared/math'
-export class ActionBuffer {
-  held = new Set<Action>()
-  private down = new Set<Action>()
-  private up = new Set<Action>()
-  private previousDown = new Set<Action>()
-  private previousUp = new Set<Action>()
-  press(a: Action) {
-    if (!this.held.has(a)) this.down.add(a)
-    this.held.add(a)
-  }
-  release(a: Action) {
-    if (this.held.delete(a)) this.up.add(a)
-  }
-  sample() {
-    const pressed = this.down,
-      released = this.up
-    this.down = this.previousDown
-    this.up = this.previousUp
-    this.down.clear()
-    this.up.clear()
-    this.previousDown = pressed
-    this.previousUp = released
-    return { held: this.held, pressed, released }
-  }
-  clear() {
-    this.held.clear()
-    this.down.clear()
-    this.up.clear()
-  }
-}
+import type { MobilePreferences } from '../services/mobilePreferences'
+import { ActionBuffer, type ActionFrame } from './ActionBuffer'
+import { KeyboardMouseInput } from './KeyboardMouseInput'
+import { TouchInput } from './TouchInput'
+
+export { ActionBuffer } from './ActionBuffer'
+
 export interface MovementInput {
   x: number
   z: number
@@ -38,146 +13,80 @@ export interface MovementInput {
   crouch: boolean
   crouchPressed: boolean
 }
+export interface InputFrame extends MovementInput {
+  /** As bordas são consumidas uma vez por tick. */
+  actions: ActionFrame
+}
 export interface PlayerInputSource {
-  start(): void
+  start(useTouch?: boolean): void
   stop(): void
-  read(yaw: number): MovementInput
+  read(yaw: number): InputFrame
   dispose(): void
 }
 export class InputManager implements PlayerInputSource {
   private actions = new ActionBuffer()
   private abort = new AbortController()
-  private fallback = false
-  private dragging = false
-  active = false
+  private keyboard: KeyboardMouseInput
+  private touch: TouchInput
+  private active = false
   constructor(
-    private canvas: HTMLCanvasElement,
-    look: (x: number, y: number) => void,
-    private pause: () => void,
-    private notice: (s: string) => void,
+    root: HTMLElement,
+    canvas: HTMLCanvasElement,
+    mouseLook: (x: number, y: number) => void,
+    touchLook: (x: number, y: number) => void,
+    prefs: () => MobilePreferences,
+    acceptTouch: () => boolean,
+    pause: () => void,
+    notice: (s: string) => void,
   ) {
-    const signal = this.abort.signal
-    const keys: Partial<Record<string, Action>> = gameConfig.input.bindings
-    window.addEventListener(
-      'keydown',
-      (e) => {
-        const a = keys[e.code]
-        if (!this.active || !a) return
-        e.preventDefault()
-        if (e.repeat) return
-        if (a === 'Pause') {
-          this.pause()
-          return
-        }
-        this.actions.press(a)
-      },
-      { signal },
+    this.keyboard = new KeyboardMouseInput(
+      canvas,
+      this.actions,
+      mouseLook,
+      pause,
+      notice,
     )
-    window.addEventListener(
-      'keyup',
-      (e) => {
-        const a = keys[e.code]
-        if (this.active && a) {
-          e.preventDefault()
-          this.actions.release(a)
-        }
-      },
-      { signal },
-    )
-    document.addEventListener(
-      'mousemove',
-      (e) => {
-        if (
-          this.active &&
-          (document.pointerLockElement === canvas ||
-            (this.fallback && this.dragging))
-        )
-          look(e.movementX, e.movementY)
-      },
-      { signal },
-    )
-    canvas.addEventListener(
-      'mousedown',
-      () => {
-        this.dragging = true
-      },
-      { signal },
-    )
-    window.addEventListener(
-      'mouseup',
-      () => {
-        this.dragging = false
-      },
-      { signal },
-    )
-    document.addEventListener(
-      'pointerlockchange',
-      () => {
-        if (!this.active) return
-        if (document.pointerLockElement === canvas) {
-          this.fallback = false
-          this.notice('')
-        } else this.pause()
-      },
-      { signal },
-    )
-    document.addEventListener('pointerlockerror', () => this.useDrag(), {
-      signal,
-    })
-    window.addEventListener(
-      'blur',
-      () => {
-        this.actions.clear()
-        if (this.active) this.pause()
-      },
-      { signal },
-    )
-    document.addEventListener(
-      'visibilitychange',
-      () => {
-        if (document.hidden && this.active) this.pause()
-      },
-      { signal },
+    this.touch = new TouchInput(this.actions, prefs, touchLook)
+    this.touch.bind(
+      root,
+      canvas,
+      () => this.active && acceptTouch(),
+      this.abort.signal,
     )
   }
-  private useDrag() {
-    if (this.active) {
-      this.fallback = true
-      this.notice('Mouse livre · segure e arraste para olhar.')
-    }
-  }
-  start() {
+  start(useTouch = false) {
     this.actions.clear()
     this.active = true
-    this.fallback = false
-    if (document.pointerLockElement === this.canvas) return
-    try {
-      if (!this.canvas.requestPointerLock) {
-        this.useDrag()
-        return
-      }
-      this.canvas.requestPointerLock()?.catch(() => this.useDrag())
-    } catch {
-      this.useDrag()
-    }
+    this.keyboard.start(!useTouch)
+  }
+  useTouch() {
+    this.keyboard.freePointer()
+  }
+  clearTouch() {
+    this.touch.clear()
   }
   stop() {
     this.active = false
-    this.dragging = false
+    this.keyboard.stop()
+    this.touch.clear()
     this.actions.clear()
-    if (document.pointerLockElement === this.canvas) document.exitPointerLock()
   }
-  read(yaw: number): MovementInput {
-    const { held, pressed } = this.actions.sample()
-    const axis = unitXZ(
-      Number(held.has('MoveRight')) - Number(held.has('MoveLeft')),
-      Number(held.has('MoveBackward')) - Number(held.has('MoveForward')),
-    )
+  read(yaw: number): InputFrame {
+    const actions = this.actions.sample()
+    const { held, pressed } = actions
+    const keyX = Number(held.has('MoveRight')) - Number(held.has('MoveLeft'))
+    const keyZ =
+      Number(held.has('MoveBackward')) - Number(held.has('MoveForward'))
+    const axis = keyX || keyZ ? { x: keyX, z: keyZ } : this.touch.axis
+    const length = Math.max(1, Math.hypot(axis.x, axis.z))
+    const x = axis.x / length,
+      z = axis.z / length
     const c = Math.cos(yaw),
       s = Math.sin(yaw)
     return {
-      x: axis.x * c + axis.z * s,
-      z: -axis.x * s + axis.z * c,
+      actions,
+      x: x * c + z * s,
+      z: -x * s + z * c,
       jump: pressed.has('Jump'),
       dash: pressed.has('Dash'),
       crouch: held.has('Crouch'),
@@ -186,6 +95,7 @@ export class InputManager implements PlayerInputSource {
   }
   dispose() {
     this.stop()
+    this.keyboard.dispose()
     this.abort.abort()
   }
 }

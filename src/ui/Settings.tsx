@@ -1,18 +1,33 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState, type RefObject } from 'react'
 import type { GameEngine } from '../core/engine/GameEngine'
 import type { Preferences } from '../services/preferences'
 import type { Quality } from '../config/game'
 import { Icon } from './Icons'
+import { MobileSettings } from './MobileSettings'
+import type { MobilePreferences } from '../services/mobilePreferences'
 export function Settings({
   engine,
   p,
+  mobile,
+  preferTouch,
+  touchArea,
   close,
 }: {
   engine: GameEngine
   p: Preferences
+  mobile?: MobilePreferences
+  preferTouch: boolean
+  touchArea: RefObject<HTMLDivElement | null>
   close: () => void
 }) {
   const panel = useRef<HTMLDialogElement>(null)
+  const [section, setSection] = useState<'general' | 'touch' | 'layout'>(
+    preferTouch && mobile ? 'touch' : 'general',
+  )
+  function show(next: typeof section) {
+    setSection(next)
+    if (panel.current) panel.current.scrollTop = 0
+  }
   useEffect(() => {
     const d = panel.current!
     d.showModal()
@@ -29,7 +44,9 @@ export function Settings({
     <label className="range-row">
       <span>
         {label}
-        <output>{display}</output>
+        <span className="range-value" aria-hidden="true">
+          {display}
+        </span>
       </span>
       <input
         type="range"
@@ -44,6 +61,7 @@ export function Settings({
   return (
     <dialog
       ref={panel}
+      className={section === 'layout' ? 'layout-dialog' : undefined}
       onCancel={(e) => {
         e.preventDefault()
         close()
@@ -61,75 +79,123 @@ export function Settings({
         </button>
       </div>
       <h2 id="settings-title">CONFIGURAÇÕES</h2>
-      {range(
-        'sensitivity',
-        'Sensibilidade do mouse',
-        0.2,
-        3,
-        0.05,
-        p.sensitivity.toFixed(2) + '×',
+      {mobile && (
+        <nav className="settings-sections" aria-label="Seções de configurações">
+          <button
+            type="button"
+            className="secondary mobile-option"
+            aria-pressed={section === 'general'}
+            onClick={() => show('general')}
+          >
+            Geral
+          </button>
+          <button
+            type="button"
+            className="secondary mobile-option"
+            aria-pressed={section === 'touch'}
+            onClick={() => show('touch')}
+          >
+            Mobile
+          </button>
+          <button
+            type="button"
+            className="secondary mobile-option"
+            aria-pressed={section === 'layout'}
+            onClick={() => show('layout')}
+          >
+            Editar layout
+          </button>
+        </nav>
       )}
-      {range('fov', 'Campo de visão', 65, 115, 1, p.fov + '°')}
-      {range(
-        'effects',
-        'Efeitos de câmera',
-        0,
-        1,
-        0.05,
-        Math.round(p.effects * 100) + '%',
-      )}
-      {range('volume', 'Volume', 0, 1, 0.05, Math.round(p.volume * 100) + '%')}
-      <label className="select-row">
-        Qualidade gráfica
-        <select
-          value={p.quality}
-          onChange={(e) =>
-            engine.preferences({ quality: e.target.value as Quality })
-          }
-        >
-          {['Baixa', 'Média', 'Alta'].map((q) => (
-            <option key={q}>{q}</option>
-          ))}
-        </select>
-      </label>
-      <label className="select-row">
-        Depuração{' '}
-        <input
-          type="checkbox"
-          checked={p.debug}
-          onChange={(e) => engine.preferences({ debug: e.target.checked })}
-        />
-      </label>
-      {p.debug && (
-        <details>
-          <summary>Ajustes temporários de desenvolvimento</summary>
+      {section === 'general' ? (
+        <>
+          {range(
+            'sensitivity',
+            'Sensibilidade do mouse',
+            0.2,
+            3,
+            0.05,
+            p.sensitivity.toFixed(2) + '×',
+          )}
+          {range('fov', 'Campo de visão', 65, 115, 1, p.fov + '°')}
+          {range(
+            'effects',
+            'Efeitos de câmera',
+            0,
+            1,
+            0.05,
+            Math.round(p.effects * 100) + '%',
+          )}
+          {range(
+            'volume',
+            'Volume',
+            0,
+            1,
+            0.05,
+            Math.round(p.volume * 100) + '%',
+          )}
           <label className="select-row">
-            Velocidade base (m/s)
-            <input
-              type="number"
-              min="1"
-              max={engine.tuning.max}
-              defaultValue={engine.tuning.base}
-              onChange={(e) => {
-                if (e.target.validity.valid && e.target.value)
-                  engine.tuning.base = e.target.valueAsNumber
-              }}
-            />
+            Qualidade gráfica
+            <select
+              value={p.quality}
+              onChange={(e) =>
+                engine.preferences({ quality: e.target.value as Quality })
+              }
+            >
+              {['Baixa', 'Média', 'Alta'].map((q) => (
+                <option key={q}>{q}</option>
+              ))}
+            </select>
           </label>
           <label className="select-row">
-            Gravidade (m/s²)
+            Depuração{' '}
             <input
-              type="number"
-              min="1"
-              max="65"
-              defaultValue={engine.tuning.gravity}
-              onChange={(e) => {
-                if (e.target.validity.valid && e.target.value)
-                  engine.tuning.gravity = e.target.valueAsNumber
-              }}
+              type="checkbox"
+              checked={p.debug}
+              onChange={(e) => engine.preferences({ debug: e.target.checked })}
             />
           </label>
-        </details>
+          {p.debug && (
+            <details>
+              <summary>Ajustes temporários de desenvolvimento</summary>
+              <label className="select-row">
+                Velocidade base (m/s)
+                <input
+                  type="number"
+                  min="1"
+                  max={engine.tuning.max}
+                  defaultValue={engine.tuning.base}
+                  onChange={(e) => {
+                    if (e.target.validity.valid && e.target.value)
+                      engine.tuning.base = e.target.valueAsNumber
+                  }}
+                />
+              </label>
+              <label className="select-row">
+                Gravidade (m/s²)
+                <input
+                  type="number"
+                  min="1"
+                  max="65"
+                  defaultValue={engine.tuning.gravity}
+                  onChange={(e) => {
+                    if (e.target.validity.valid && e.target.value)
+                      engine.tuning.gravity = e.target.valueAsNumber
+                  }}
+                />
+              </label>
+            </details>
+          )}
+        </>
+      ) : (
+        mobile && (
+          <MobileSettings
+            engine={engine}
+            p={mobile}
+            area={touchArea}
+            edit={section === 'layout'}
+          />
+        )
       )}
       <button className="primary dialog-done" onClick={close}>
         Concluir

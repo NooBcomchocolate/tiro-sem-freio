@@ -1,4 +1,4 @@
-import type { Snapshot } from '../core/engine/GameEngine'
+import type { Snapshot } from '../core/engine/GameSnapshot'
 import { Icon } from './Icons'
 export function Hud({ s, pause }: { s: Snapshot; pause: () => void }) {
   const d = s.debug
@@ -45,6 +45,9 @@ export function Hud({ s, pause }: { s: Snapshot; pause: () => void }) {
               d.fps + ' FPS   ' + d.frame.toFixed(2) + ' ms',
               'Física  ' + d.physics.toFixed(2) + ' ms',
               'Pos.    ' + d.position,
+              ...(s.mobile
+                ? ['Visão   ' + d.direction, 'Perfil  ' + d.renderProfile]
+                : []),
               'Vel.    ' + d.velocity,
               'H / V   ' + s.speed.toFixed(1) + ' / ' + d.vertical.toFixed(1),
               'Solo    ' + (d.grounded ? 'sim' : 'não'),

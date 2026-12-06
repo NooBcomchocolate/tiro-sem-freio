@@ -3,6 +3,7 @@ import { gameConfig, type Quality } from '../config/game'
 import type { Arena } from '../world/arenas/contracts'
 import type { CapsuleWorld } from '../physics/CapsuleWorld'
 import { Scenery } from './Scenery'
+import { mobileProfiles, type MobileQuality } from './MobileQuality'
 export class ArenaRenderer {
   readonly scene = new T.Scene()
   readonly camera = new T.PerspectiveCamera(
@@ -13,8 +14,11 @@ export class ArenaRenderer {
   )
   readonly gl: T.WebGLRenderer
   private stage: Scenery
-  private quality: Quality = 'Média'
-  private observer: ResizeObserver
+  private desktopProfile: Quality = 'Média'
+  private mobile?: MobileQuality
+  private width = 0
+  private height = 0
+  private dpr = 0
   private debugLines: T.LineSegments | null = null
   private debugMaterials: T.LineBasicMaterial[] = []
   private normals: T.LineSegments | null = null
@@ -23,40 +27,68 @@ export class ArenaRenderer {
   constructor(
     private canvas: HTMLCanvasElement,
     arena: Arena,
+    coarseDevice = false,
   ) {
     this.gl = new T.WebGLRenderer({
       canvas,
-      antialias: true,
-      powerPreference: 'high-performance',
+      antialias: !coarseDevice,
+      powerPreference: coarseDevice ? 'default' : 'high-performance',
     })
     this.gl.shadowMap.type = T.PCFSoftShadowMap
     this.gl.toneMapping = T.ACESFilmicToneMapping
     this.gl.toneMappingExposure = 1.02
     this.stage = new Scenery(this.scene, arena)
-    this.observer = new ResizeObserver(() => this.resize())
-    this.observer.observe(canvas)
-    this.setQuality(this.quality)
+    this.setQuality(this.desktopProfile)
     this.menuCamera()
   }
-  setQuality(quality: Quality) {
-    this.quality = quality
-    this.gl.shadowMap.enabled = gameConfig.render.profiles[quality].shadows
+  setQuality(quality: Quality, mobile?: MobileQuality) {
+    this.desktopProfile = quality
+    this.mobile = mobile
+    const desktop = gameConfig.render.profiles[quality]
+    const profile = mobile && mobileProfiles[mobile.profile]
+    const shadows = profile ? profile.shadow : desktop.shadows ? 2048 : 0
+    const type =
+      profile && shadows === 1024 ? T.BasicShadowMap : T.PCFSoftShadowMap
+    if (
+      this.gl.shadowMap.enabled !== Boolean(shadows) ||
+      this.gl.shadowMap.type !== type
+    )
+      this.gl.shadowMap.needsUpdate = true
+    this.gl.shadowMap.enabled = Boolean(shadows)
+    this.gl.shadowMap.type = type
     this.gl.shadowMap.autoUpdate = false
-    this.gl.shadowMap.needsUpdate = true
+    if (profile) this.stage.detail(shadows, profile.scenery)
+    else this.stage.detail(shadows, 3)
+    // A troca de tamanho do mapa troca também seu render target.
+    if (shadows && this.shadowSize !== shadows)
+      this.gl.shadowMap.needsUpdate = true
+    this.shadowSize = shadows
     this.resize()
   }
-  private resize() {
+  private shadowSize = 0
+  restore(quality: Quality, mobile?: MobileQuality) {
+    this.width = this.height = this.dpr = 0
+    this.setQuality(quality, mobile)
+    this.gl.shadowMap.needsUpdate = true
+  }
+  resize() {
     const w = this.canvas.clientWidth || 1,
       h = this.canvas.clientHeight || 1
-    this.gl.setPixelRatio(
+    const dpr =
+      this.mobile?.dpr ??
       Math.min(
         window.devicePixelRatio || 1,
-        gameConfig.render.profiles[this.quality].dpr,
-      ),
-    )
-    this.gl.setSize(w, h, false)
-    this.camera.aspect = w / h
-    this.camera.updateProjectionMatrix()
+        gameConfig.render.profiles[this.desktopProfile].dpr,
+      )
+    if (w === this.width && h === this.height && dpr === this.dpr) return
+    if (w !== this.width || h !== this.height) {
+      this.camera.aspect = w / h
+      this.camera.updateProjectionMatrix()
+    }
+    this.width = w
+    this.height = h
+    this.dpr = dpr
+    this.gl.setDrawingBufferSize(w, h, dpr)
   }
   menuCamera() {
     const cam = this.camera
@@ -139,7 +171,6 @@ export class ArenaRenderer {
     this.gl.render(this.scene, this.camera)
   }
   dispose() {
-    this.observer.disconnect()
     this.debugLines?.geometry.dispose()
     this.normals?.geometry.dispose()
     this.debugMaterials.forEach((m) => m.dispose())

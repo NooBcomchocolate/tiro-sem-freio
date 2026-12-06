@@ -10,6 +10,7 @@ export class Feedback {
     events: EventBus,
     private prefs: () => Preferences,
     onLand: (n: number) => void,
+    private onInterrupt?: () => void,
   ) {
     const pulse = (name: string, from: number, to: number, length: number) => {
       this.label = name
@@ -49,11 +50,19 @@ export class Feedback {
   }
   unlock() {
     try {
-      this.audio ??= new AudioContext()
+      if (!this.audio) {
+        this.audio = new AudioContext()
+        this.audio.onstatechange = () => {
+          if (String(this.audio?.state) === 'interrupted') this.onInterrupt?.()
+        }
+      }
       void this.audio.resume().catch(() => {})
     } catch {
       /* Silent play is supported. */
     }
+  }
+  suspend() {
+    void this.audio?.suspend().catch(() => {})
   }
   private tone(from: number, to: number, length: number) {
     const a = this.audio,
@@ -90,6 +99,9 @@ export class Feedback {
   dispose() {
     this.off.forEach((fn) => fn())
     for (const osc of this.live) osc.stop()
-    void this.audio?.close().catch(() => {})
+    if (this.audio) {
+      this.audio.onstatechange = null
+      void this.audio.close().catch(() => {})
+    }
   }
 }
