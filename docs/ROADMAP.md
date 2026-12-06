@@ -23,6 +23,14 @@ A suíte de lógica e integração passou com 73 testes, incluindo os 23 da fund
 
 A inspeção do ADS no Chromium revelou que a lente 3D cobria o alvo. A transição agora abaixa a arma antes de completar o enquadramento da mira. As medições feitas no Chromium com SwiftShader e seus limites estão em [GAME_FEEL](GAME_FEEL.md).
 
+## Verificação da integração
+
+A validação da branch `integration/movement-combat-mobile` passou em TypeScript strict, ESLint, 82 testes Vitest e no build de produção. A simulação com Rapier valida as oito mecânicas e as combinações com combate, incluindo as comparações a 30, 60 e 144 FPS. A suíte Playwright sobre o build passou com 16 testes no Chromium 156 com SwiftShader.
+
+A cobertura touch inclui cinco resoluções landscape, área segura, layout salvo, DPR, rotação, troca de dispositivo híbrido, recuperação WebGL, pausa e reinício. O caso de integração de combate usa quatro dedos para joystick, ADS, dash e disparo, valida cancelamento de tiro pendente e conclui uma recarga perfeita após retomar a sessão.
+
+A validação em Chrome Android e Safari iOS físicos e a medição em GPU móvel ficam pendentes. O download do WebKit do Playwright retornou HTTP 403. O build mantém o aviso de tamanho dos chunks Three.js e Rapier.
+
 ## Continuidade para a etapa 3
 
 Uma entidade hostil pode passar a receber dano com `DamageReceiver` e registrar suas regiões como os alvos de treino. Pontuação e cura podem consumir `TARGET_ELIMINATED` e identificar a origem e a vida da entidade. Os atributos e os comportamentos da sniper podem ser ajustados por `WeaponModifier`.

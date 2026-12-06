@@ -58,3 +58,14 @@ Hordas, bosses, sobrevivência e combos podem publicar valores derivados no snap
 - **WebKit Linux** — A rede do ambiente bloqueou os domínios de download do navegador Playwright com HTTP 403. Para executar a parte portátil da suíte em uma máquina com acesso ao pacote, instale com `npx playwright install webkit` e rode `PLAYWRIGHT_WEBKIT=1 npm run test:browser -- tests/browser/mobile.spec.ts`. Os casos de múltiplos dedos usam CDP no Chromium.
 
 A implementação das permissões de tela cheia, orientação e vibração varia por navegador. A renderização por software em ambiente emulado serve à validação funcional.
+
+### Amostra de desempenho da integração
+
+O Chromium 156 headless com SwiftShader executou o build de produção na viewport de 844 × 390, com DPR de dispositivo emulado de 2 e perfil Baixo. Em duas janelas consecutivas de cinco segundos, os intervalos de `requestAnimationFrame` tiveram os seguintes valores.
+
+| Cenário           | FPS médio | Mediana |     P95 | Buffer ao fim da janela |
+| ----------------- | --------: | ------: | ------: | ----------------------: |
+| Arena parada      |      26,5 | 33,3 ms | 83,3 ms |               675 × 312 |
+| Disparo e recarga |      28,0 | 33,2 ms | 83,2 ms |               548 × 253 |
+
+O buffer passou de aproximadamente 0,80 para 0,65 de DPR. O resultado descreve a cadência do navegador com renderização por software. GPU móvel, consumo de bateria e desempenho térmico aguardam medição em aparelho.

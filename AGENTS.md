@@ -3,14 +3,14 @@
 ## Estrutura
 
 - Mantenha a simulação em TypeScript strict e use metros, segundos e m/s. Rotacione a câmera em radianos internamente e apresente o FOV em graus.
-- O GameEngine compõe os sistemas e controla o ciclo de vida. A Session possui o mundo físico e o controlador. O React compõe menus, configurações e HUD.
+- O GameEngine compõe os sistemas e controla o ciclo de vida. A Session possui o mundo físico, o controlador de movimento, o combate e os alvos. O React compõe menus, configurações e HUD.
 - Separe definições de arena, colliders, detecção de interações e representação visual. Atualize a definição compartilhada quando alterar uma superfície jogável.
 - Preserve módulos pequenos com responsabilidades identificáveis. Adicione módulos de gameplay quando a etapa correspondente exigir seu comportamento.
 
 ## Alterações na simulação
 
 - Execute lógica física e temporizadores de habilidades apenas no passo fixo. O render pode interpolar e ler a simulação.
-- Consuma ações semânticas. O dispositivo de entrada converte teclado e mouse em intenção de movimento. Um novo dispositivo pode implementar PlayerInputSource.
+- Consuma ações semânticas. Os adaptadores de teclado, mouse e touch alimentam o mesmo InputManager, que entrega intenção de movimento e comandos de combate à sessão.
 - Coordene a escrita de velocidade em PlayerMovementController. Resolva prioridades antes da movimentação da cápsula e trate o resultado das colisões depois.
 - Centralize parâmetros de movimento em `src/config/game.ts` e de combate em `src/config/combat.ts`. A Session recebe a configuração efetiva. Ajustes temporários de desenvolvimento vivem na instância e são descartados ao recarregar.
 - Prefira chamadas de métodos para operações de cada tick. Use GameEvents para acontecimentos discretos com payload tipado. Guarde e execute os cancelamentos das inscrições.
