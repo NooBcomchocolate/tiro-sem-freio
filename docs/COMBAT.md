@@ -18,11 +18,11 @@ A entrada fornece `Fire` no botão esquerdo, `Aim` no direito e `Reload` em R. E
 | Retenção de penetração | 70% por entidade anterior                                 |
 | ADS                    | Transição de 140 ms e 300 ms para Quick-Scope             |
 | Assistência de mira    | Raio de 0,10 m, ângulo máximo de 0,75°, opção de desligar |
-| Trickshots recentes    | 450 ms para wall jump e slam bounce, enquanto no ar       |
+| Trickshots recentes    | 450 ms para wall jump, enquanto no ar                     |
 | High-Speed Shot        | 20 m/s                                                    |
 | Recarga                | 1,8 s                                                     |
 
-Os parâmetros ficam em `src/config/combat.ts`. `WeaponModifier.tune` recebe a definição em ordem crescente de prioridade, com ordem de registro nos empates. Pode ajustar dano, cadência, capacidade, recarga, crítico, alcance e penetração. `afterShot` roda nessa mesma ordem após os impactos primários. A configuração efetiva é calculada antes de usar a arma. Uma recarga em andamento conserva os parâmetros capturados ao iniciar.
+Os parâmetros ficam em `src/config/combat.ts`. `WeaponModifier.tune` recebe a definição em ordem crescente de prioridade, com ordem de registro nos empates. Pode ajustar dano, cadência, capacidade, recarga, crítico, alcance e penetração. `afterShot` roda nessa mesma ordem após os impactos primários. A configuração efetiva é calculada antes de usar a arma. Uma recarga em andamento conserva os parâmetros capturados ao iniciar. A duração total de uma falha é calculada desde o início do ciclo. Na configuração padrão, são 1,8 s nominais e 0,72 s de penalidade, totalizando 2,52 s. O HUD expande a linha do tempo para mostrar a faixa extra.
 
 ### Raio e regiões
 
@@ -38,10 +38,12 @@ A assistência só tenta corrigir um disparo direto sem acerto. Uma consulta de 
 | --------- | -------------------------------------------- | ------------------------------------------------------------ |
 | Perfeita  | 65% a 80%, inclusive                         | Completa imediatamente. Próximo disparo válido recebe 1,30×. |
 | Boa       | 55% a 90%, inclusive, fora da faixa perfeita | Completa imediatamente.                                      |
-| Falha     | Fora das janelas                             | Acrescenta 0,5 s ao fim normal.                              |
+| Falha     | Fora das janelas                             | Acrescenta 40% da duração nominal efetiva.                   |
 | Normal    | Aguarda o fim                                | Repõe o carregador.                                          |
 
 Uma tentativa ativa é consumida por ciclo. Segurar a tecla ou o botão touch conserva apenas o primeiro acionamento. Recarga exige carregador incompleto e bloqueia disparos enquanto durar. Pressionar disparo com o carregador vazio inicia uma recarga e emite o evento de acionamento vazio. O bônus pendente é consumido por um disparo válido mesmo que ele erre. Uma recarga perfeita substitui o valor do bônus pendente, sem acúmulo.
+
+As janelas são avaliadas pelo progresso nominal de `ActiveReload.progress`. O snapshot da arma oferece `reload.timeline` para acompanhar o ciclo inteiro e `reload.nominalShare` para posicionar as janelas e o início da penalidade na barra.
 
 ## Dano e origem
 
@@ -67,7 +69,7 @@ O valor mantém precisão de ponto flutuante. `DamageResult.finalDamage` é o da
 | `RELOAD_STARTED`, `RELOAD_PERFECT`, `RELOAD_GOOD`, `RELOAD_FAILED`, `RELOAD_COMPLETED` | Progresso, tempo restante, arma, munição, resultado e instante.                                                                 |
 | `HIT_CONFIRMED`, `CRITICAL_HIT`, `DAMAGE_APPLIED`, `TARGET_ELIMINATED`                 | Origem e profundidade, entidade e vida, região, ponto, direção e normal, dano, fatores, saúde e contexto de tiro quando houver. |
 
-No-Scope corresponde a ADS solto. Quick-Scope corresponde ao começo do ADS dentro da janela. Airborne Shot, Dash Shot, Slide Shot, Wall Jump Shot, Slam Bounce Shot e High-Speed Shot podem coexistir se seus estados forem verdadeiros. As classes servem como metadados.
+No-Scope corresponde a ADS solto. Quick-Scope corresponde ao começo do ADS dentro da janela. Airborne Shot, Dash Shot, Slide Shot, Wall Jump Shot e High-Speed Shot podem coexistir se seus estados forem verdadeiros. As classes servem como metadados.
 
 ## Alvos e próximos sistemas
 

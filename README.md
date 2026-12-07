@@ -1,6 +1,6 @@
 # TIRO SEM FREIO
 
-Sandbox FPS de navegador, single-player. Treine movimento e combate de sniper no **Pátio Solar**, uma arena industrial com pista de aceleração, rampas, passagem baixa, paredes alternadas e três jump pads. A etapa 02/04 acrescenta alvos de treino, dano cinético, penetração e recarga ativa às oito mecânicas de movimento.
+Sandbox FPS de navegador, single-player. Treine movimento e combate de sniper no **Pátio Solar**, uma arena industrial com pista de aceleração, rampas, passagem baixa, paredes alternadas e três jump pads. A etapa 02/04 acrescenta alvos de treino, dano cinético, penetração e recarga ativa ao conjunto de movimentação da arena. O patch 2.1 refina slide, bunny hop e colisões.
 
 ## Executar
 
@@ -21,15 +21,15 @@ Abra o endereço indicado pelo Vite, normalmente `http://localhost:5173`. No des
 | Mouse          | Olhar                                                 |
 | Espaço         | Saltar. No ar, saltar da parede ou usar o salto aéreo |
 | Shift esquerdo | Dash na direção do movimento ou da câmera             |
-| Ctrl esquerdo  | Abaixar ou deslizar no chão e mergulhar no ar         |
+| Ctrl esquerdo  | Ativar slide no chão ou no ar                         |
 | Botão esquerdo | Disparar uma vez por acionamento                      |
 | Botão direito  | Segurar para usar a mira telescópica                  |
 | R              | Iniciar recarga ou fazer uma tentativa ativa          |
 | Esc            | Pausar                                                |
 
-No touch, use o joystick para mover, arraste a área livre do outro lado para olhar e combine **Pulo**, **Dash** e **Slide / Ground Slam**. Abra **Configurações → Mobile** para ajustar o toque, editar o layout e escolher o perfil gráfico. Toque em **Tiro** para disparar, segure **Mira** para usar a luneta e toque em **Recarga** para recarregar. Consulte [MOBILE](docs/MOBILE.md) para detalhes e compatibilidade.
+No touch, use o joystick para mover, arraste a área livre do outro lado para olhar e combine **Pulo**, **Dash** e **Slide**. Abra **Configurações → Mobile** para ajustar o toque, editar o layout e escolher o perfil gráfico. Toque em **Tiro** para disparar, segure **Mira** para usar a luneta e toque em **Recarga** para recarregar. Consulte [MOBILE](docs/MOBILE.md) para detalhes e compatibilidade.
 
-Comece pela pista central. Entre no pad com setas próximo às paredes laranja, aproxime-se de uma parede no ar e aperte Espaço para se afastar. Encadeie um dash para sair do corredor. O pad de alvo circular lança para cima. Para praticar o slam bounce, salte, aperte Ctrl no ar e toque em Espaço perto do impacto.
+Comece pela pista central. Entre no pad com setas próximo às paredes laranja, aproxime-se de uma parede no ar e aperte Espaço para se afastar. Encadeie um dash para sair do corredor. O pad de alvo circular lança para cima. Para acumular velocidade, encadeie dash, slide e bunny hops e ajuste as curvas com os comandos direcionais no ar.
 
 Da posição inicial, mire em frente para testar penetração na fila central. O alvo à esquerda serve para praticar tiros isolados. O alvo laranja à direita tem 600 pontos de vida e um núcleo dourado vulnerável. Há também um alvo móvel no fundo e alvos nos patamares. Os alvos retornam após três segundos.
 
@@ -55,6 +55,6 @@ Para a suíte de navegador, gere o build e instale o Chromium com `npx playwrigh
 
 TypeScript, Three.js, Rapier 3D, React, Vite, Vitest e Playwright. A física roda a 60 Hz. A câmera interpola a posição entre passos, e o React recebe snapshots do HUD a até 12 Hz e a até 30 Hz durante ADS e recarga. Fontes, áudio sintetizado, materiais e geometria utilizam recursos locais.
 
-A etapa 1 inclui momentum, dash, slide, double jump, bunny hop, jump pads, wall jump e ground slam. O roteiro das etapas seguintes e os contratos disponíveis estão em [ROADMAP](docs/ROADMAP.md). A organização do código está em [ARCHITECTURE](docs/ARCHITECTURE.md). As regras e os parâmetros de movimento estão em [MOVEMENT](docs/MOVEMENT.md).
+A movimentação inclui momentum, dash, slide, double jump, bunny hop, jump pads e wall jump. O roteiro das etapas seguintes e os contratos disponíveis estão em [ROADMAP](docs/ROADMAP.md). A organização do código está em [ARCHITECTURE](docs/ARCHITECTURE.md). As regras e os parâmetros de movimento estão em [MOVEMENT](docs/MOVEMENT.md).
 
 As regras, eventos e extensões da sniper estão em [COMBAT](docs/COMBAT.md). Os efeitos, o áudio e os controles de acessibilidade estão em [GAME_FEEL](docs/GAME_FEEL.md).

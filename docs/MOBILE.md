@@ -6,17 +6,17 @@ O Pátio Solar usa a mesma sessão Rapier e os mesmos sistemas de movimento, com
 
 Toque em **Jogar** com o aparelho na horizontal. O navegador pode autorizar tela cheia e bloqueio em landscape. A arena também funciona na área útil da janela quando alguma dessas APIs está indisponível. Em retrato, o jogo solicita rotação. Se uma partida já estiver em andamento, ela passa para pausa e **Continuar** aparece ao voltar para landscape.
 
-| Controle                      | Ação                                                                                                                                                           |
-| ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Joystick                      | Ajusta a direção e a amplitude do movimento. Toque no joystick fixo ou na zona de movimento no modo flutuante.                                                 |
-| Área livre oposta ao joystick | Arraste para olhar. Solte e reposicione o dedo para continuar.                                                                                                 |
-| Pulo                          | Salto terrestre, salto aéreo, bunny hop, wall jump e slam bounce, conforme os contatos e as janelas da sessão.                                                 |
-| Dash                          | Usa uma carga na direção da intenção de movimento ou no rumo da câmera quando o joystick está neutro. Cada segmento mostra a recarga de uma carga.             |
-| Slide / Ground Slam           | No chão, segure para abaixar e deslizar com velocidade suficiente. No ar, pressione para mergulhar. Mantenha o toque na aterrissagem para a transição a slide. |
-| Tiro                          | Dispara uma vez por toque, respeitando cadência e munição. O carregador vazio dispara o feedback de acionamento vazio e inicia a recarga.                      |
-| Mira (ADS)                    | Segure para usar a luneta. Arraste no botão para ajustar a câmera com a sensibilidade em ADS enquanto segura a mira.                                           |
-| Recarga                       | Toque para iniciar. Toque novamente quando o marcador cruzar a janela listrada ou dourada para obter recarga boa ou perfeita.                                  |
-| Pausa                         | Abre o menu para continuar, reiniciar, configurar ou voltar ao menu principal.                                                                                 |
+| Controle                      | Ação                                                                                                                                               |
+| ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Joystick                      | Ajusta a direção e a amplitude do movimento. Toque no joystick fixo ou na zona de movimento no modo flutuante.                                     |
+| Área livre oposta ao joystick | Arraste para olhar. Solte e reposicione o dedo para continuar.                                                                                     |
+| Pulo                          | Salto terrestre, salto aéreo, bunny hop, e wall jump, conforme os contatos e as janelas da sessão.                                                 |
+| Dash                          | Usa uma carga na direção da intenção de movimento ou no rumo da câmera quando o joystick está neutro. Cada segmento mostra a recarga de uma carga. |
+| Slide                         | Toque para baixar a cápsula no chão ou no ar. Segure até o pouso para manter o slide e aproveitar o momentum.                                      |
+| Tiro                          | Dispara uma vez por toque, respeitando cadência e munição. O carregador vazio dispara o feedback de acionamento vazio e inicia a recarga.          |
+| Mira (ADS)                    | Segure para usar a luneta. Arraste no botão para ajustar a câmera com a sensibilidade em ADS enquanto segura a mira.                               |
+| Recarga                       | Toque para iniciar. Toque novamente quando o marcador cruzar a janela listrada ou dourada para obter recarga boa ou perfeita.                      |
+| Pausa                         | Abre o menu para continuar, reiniciar, configurar ou voltar ao menu principal.                                                                     |
 
 Os jump pads são automáticos. A velocidade fica no topo esquerdo, a pausa e a munição no topo direito. A mira e a barra de recarga ficam na região central. O nome da habilidade aparece por um intervalo curto após a execução. Os controles ficam dentro da área segura calculada pelo navegador.
 
@@ -26,7 +26,7 @@ As preferências touch usam `tsf.mobile`, com envelope de versão 1. Valores inv
 
 ## Entrada e ciclo de vida
 
-`InputManager` combina `KeyboardMouseInput` e `TouchInput` por ações semânticas. `ActionBuffer` associa cada ação às origens que a mantêm e preserva bordas entre ticks. `InputManager.read` fornece um `InputFrame` com movimento, disparo, ADS e recarga. `Session` consome o mesmo frame em ambos os modos. O teclado direcional tem precedência quando produz uma direção. O joystick usa amplitude radial entre a zona morta e o limite, com diagonal unitária. O controlador comum converte a amplitude em aceleração e velocidade de cruzeiro usando os parâmetros existentes.
+`InputManager` combina `KeyboardMouseInput` e `TouchInput` por ações semânticas. `ActionBuffer` associa cada ação às origens que a mantêm e preserva bordas entre ticks. `InputManager.read` fornece um `InputFrame` com movimento, disparo, ADS e recarga. `Session` consome o mesmo frame em ambos os modos. O teclado direcional tem precedência quando produz uma direção. O joystick usa amplitude radial entre a zona morta e o limite, com diagonal unitária. O controlador comum converte a amplitude em aceleração e velocidade de cruzeiro. No ar, a direção relativa à câmera e a amplitude do joystick também controlam a intensidade do redirecionamento.
 
 Cada gesto touch conserva seu papel do início até a liberação. O primeiro deslocamento de câmera parte da coordenada inicial do dedo. Joystick, câmera, botões de movimento e botões de combate aceitam dedos independentes. A área livre de câmera tem prioridade sobre o arraste do botão Mira. A captura mantém o gesto quando o dedo sai do alvo. `pointercancel` e `lostpointercapture` liberam a origem e descartam a borda ainda não processada. Movimentos do joystick e feedback de pressão atualizam os elementos do HUD diretamente. React recebe os recursos de gameplay no snapshot regular, a até 12 Hz e atualiza o HUD a até 30 Hz durante ADS e recarga.
 
@@ -46,7 +46,7 @@ A simulação segue a 60 Hz em todos os perfis. O RAF continua alimentando o rel
 
 ## Continuidade
 
-A sniper, seus efeitos e seus modificadores usam os contratos compartilhados descritos em [COMBAT](COMBAT.md) e [GAME_FEEL](GAME_FEEL.md). O dano cinético e os Trickshots podem combinar disparos touch com saltos, dash, slide, ground slam e os jump pads da arena.
+A sniper, seus efeitos e seus modificadores usam os contratos compartilhados descritos em [COMBAT](COMBAT.md) e [GAME_FEEL](GAME_FEEL.md). O dano cinético e os Trickshots podem combinar disparos touch com saltos, dash, slide e os jump pads da arena.
 
 Hordas, bosses, sobrevivência e combos podem publicar valores derivados no snapshot. Cartas e resultados podem entrar como estados da interface com ações de toque acessíveis. A interface continua vinculada a uma única sessão, e o renderizador consome qualidade gráfica de forma independente das regras da partida.
 

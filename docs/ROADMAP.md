@@ -1,15 +1,16 @@
 # Roteiro do MVP
 
-| Etapa                              | Estado       | Entrega e contratos de continuidade                                                                                                                                                      |
-| ---------------------------------- | ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 01 · Fundação e movimentação       | Implementada | Pátio Solar jogável, oito mecânicas, pausa e reinício, HUD, preferências e diagnóstico. Session, PlayerInputSource, Contacts, GameEvents, Arena e MovementTuning sustentam as extensões. |
-| 02 · Combate e game feel           | Implementada | Sniper hitscan, recarga ativa, dano cinético, penetração, Trickshots, alvos de treino e efeitos de combate. Consulte [COMBAT](COMBAT.md) e [GAME_FEEL](GAME_FEEL.md).                    |
-| 03 · Hordas e progressão roguelike | Pendente     | Adicionar inimigos, ondas e construção de builds. Integrar novos estados da partida e modificadores de atributos pelos contratos existentes.                                             |
-| 04 · Polimento e publicação        | Pendente     | Balancear com playtest em hardware real, comparar navegadores e perfis gráficos, revisar acessibilidade e preparar a distribuição definitiva.                                            |
+| Etapa                              | Estado       | Entrega e contratos de continuidade                                                                                                                                                                 |
+| ---------------------------------- | ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 01 · Fundação e movimentação       | Implementada | Pátio Solar jogável, mecânicas de movimentação, pausa e reinício, HUD, preferências e diagnóstico. Session, PlayerInputSource, Contacts, GameEvents, Arena e MovementTuning sustentam as extensões. |
+| 02 · Combate e game feel           | Implementada | Sniper hitscan, recarga ativa, dano cinético, penetração, Trickshots, alvos de treino e efeitos de combate. Consulte [COMBAT](COMBAT.md) e [GAME_FEEL](GAME_FEEL.md).                               |
+| 02.1 · Refinamento                 | Implementada | Slide aéreo, direção do bunny hop, estabilidade sob rampas e penalidade proporcional de recarga. Consulte [MOVEMENT](MOVEMENT.md) e [COMBAT](COMBAT.md).                                            |
+| 03 · Hordas e progressão roguelike | Pendente     | Adicionar inimigos, ondas e construção de builds. Integrar novos estados da partida e modificadores de atributos pelos contratos existentes.                                                        |
+| 04 · Polimento e publicação        | Pendente     | Balancear com playtest em hardware real, comparar navegadores e perfis gráficos, revisar acessibilidade e preparar a distribuição definitiva.                                                       |
 
 ## Infraestrutura mobile
 
-A fundação inclui suporte touch para as oito mecânicas, HUD responsivo, layout persistente e qualidade adaptativa. A etapa 2 está integrada ao touch. Disparo, ADS e recarga ativa usam o buffer de ações e os controles configuráveis. Na etapa 3, use os snapshots e os estados responsáveis por pausa e menus para incorporar HUD de ondas, sobrevivência, cartas e resultados. A etapa 4 inclui validação em Chrome Android e Safari iOS físicos, desempenho em GPUs móveis e ergonomia em sessões prolongadas. Consulte [MOBILE](MOBILE.md) para os contratos e a cobertura atuais.
+A fundação inclui suporte touch para as mecânicas de movimento, HUD responsivo, layout persistente e qualidade adaptativa. A etapa 2 está integrada ao touch. Disparo, ADS e recarga ativa usam o buffer de ações e os controles configuráveis. Na etapa 3, use os snapshots e os estados responsáveis por pausa e menus para incorporar HUD de ondas, sobrevivência, cartas e resultados. A etapa 4 inclui validação em Chrome Android e Safari iOS físicos, desempenho em GPUs móveis e ergonomia em sessões prolongadas. Consulte [MOBILE](MOBILE.md) para os contratos e a cobertura atuais.
 
 ## Verificação da fundação
 
@@ -25,11 +26,17 @@ A inspeção do ADS no Chromium revelou que a lente 3D cobria o alvo. A transiç
 
 ## Verificação da integração
 
-A validação da branch `integration/movement-combat-mobile` passou em TypeScript strict, ESLint, 82 testes Vitest e no build de produção. A simulação com Rapier valida as oito mecânicas e as combinações com combate, incluindo as comparações a 30, 60 e 144 FPS. A suíte Playwright sobre o build passou com 16 testes no Chromium 156 com SwiftShader.
+A validação da branch `integration/movement-combat-mobile` passou em TypeScript strict, ESLint, 82 testes Vitest e no build de produção. A simulação com Rapier da integração validou movimento e combinações com combate, incluindo as comparações a 30, 60 e 144 FPS. A suíte Playwright sobre o build passou com 16 testes no Chromium 156 com SwiftShader.
 
 A cobertura touch inclui cinco resoluções landscape, área segura, layout salvo, DPR, rotação, troca de dispositivo híbrido, recuperação WebGL, pausa e reinício. O caso de integração de combate usa quatro dedos para joystick, ADS, dash e disparo, valida cancelamento de tiro pendente e conclui uma recarga perfeita após retomar a sessão.
 
 A validação em Chrome Android e Safari iOS físicos e a medição em GPU móvel ficam pendentes. O download do WebKit do Playwright retornou HTTP 403. O build mantém o aviso de tamanho dos chunks Three.js e Rapier.
+
+### Patch 2.1
+
+A partir da `main` em `5bd4ce7`, os testes reproduziram um centro de colisão 40,5 cm acima da posição esperada após baixar a cápsula e o travamento ao tentar sair por baixo da rampa leste. O patch sincroniza a posição antes da varredura e permite recuar quando há contato com a face inferior.
+
+TypeScript strict, ESLint, build de produção e 91 testes Vitest passaram. O Chromium 156 headless com SwiftShader passou pelos 16 cenários anteriores no build do patch e pelo novo cenário de slide aéreo com joystick e câmera touch. A cobertura de física inclui as curvas de 45°, 90° e 180°, o limite de 35 m/s após dash e slide, a rampa leste e a rejeição de um destino sobreposto. A validação em aparelhos físicos continua pendente.
 
 ## Continuidade para a etapa 3
 
