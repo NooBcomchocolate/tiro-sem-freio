@@ -238,7 +238,7 @@ function App() {
           dashProgress={s.dashProgress}
           dashReady={s.dashReady}
           jumps={s.jumps}
-          grounded={s.grounded}
+          sliding={s.sliding}
           aiming={s.combat?.weapon.ads ?? false}
           reloading={!!s.combat?.weapon.reload}
         />

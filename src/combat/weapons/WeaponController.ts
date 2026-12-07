@@ -80,7 +80,8 @@ export class WeaponController {
       reload: reload
         ? {
             progress: reload.progress(now),
-            penalty: reload.failureProgress(now),
+            timeline: clamp((now - reload.started) / reload.duration, 0, 1),
+            nominalShare: reload.tuning.duration / reload.duration,
             result: reload.result,
             good: reload.tuning.good,
             perfect: reload.tuning.perfect,

@@ -83,7 +83,7 @@ export class Session {
     m.beforeMove(input, prior, yaw, dt)
     body.posture(m.sliding || (input.crouch && prior.grounded))
     body.move(m.velocity, dt)
-    m.afterMove(prior, body.contacts, body.feet, input)
+    m.afterMove(prior, body.contacts, input)
     if (m.velocity.y > 0) body.contacts.grounded = false
     const fell = body.feet.y < gameConfig.arena.killY
     if (fell) this.respawnPlayer()
@@ -111,7 +111,6 @@ export class Session {
         airborne: !body.contacts.grounded,
         dash: m.dash.active > 0,
         slide: m.sliding,
-        slam: m.slamming,
       },
       {
         origin: vec(body.feet.x, body.feet.y + this.eye, body.feet.z),

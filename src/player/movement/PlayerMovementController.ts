@@ -1,7 +1,7 @@
 import type { MovementTuning } from '../../config/game'
 import { EventBus } from '../../core/events'
 import type { MovementInput } from '../../input/InputManager'
-import { capHorizontal, horizontal, vec, type Vec3 } from '../../shared/math'
+import { capHorizontal, horizontal, vec } from '../../shared/math'
 import type { Contacts, PadImpulse, WallContact } from './contracts'
 import { integrateMomentum } from './momentum'
 import { DashCharges, hopBoost, redirect } from './Mobility'
@@ -10,10 +10,8 @@ export class PlayerMovementController {
   readonly dash: DashCharges
   airJumps: number
   sliding = false
-  slamming = false
   private jumpIntent = 0
   private landedAgo = Infinity
-  private bounceTime = 0
   private lastWall: WallContact | null = null
   private jumpedThisTick = false
   constructor(
@@ -24,13 +22,8 @@ export class PlayerMovementController {
     this.airJumps = config.jumps - 1
   }
   get mode() {
-    return this.slamming
-      ? 'Mergulho'
-      : this.dash.active > 0
-        ? 'Dash'
-        : this.sliding
-          ? 'Slide'
-          : null
+    if (this.dash.active > 0) return 'Dash'
+    return this.sliding ? 'Slide' : null
   }
   private slide(on: boolean) {
     if (on === this.sliding) return
@@ -49,14 +42,10 @@ export class PlayerMovementController {
     capHorizontal(v, this.config.max)
     this.airJumps = this.config.jumps - 1
     this.jumpIntent = 0
-    this.slamming = false
     this.slide(false)
     this.events.emit('JUMP_PAD_ACTIVATED', { id: pad.id })
   }
-  private jump(
-    kind: 'jump' | 'double' | 'hop' | 'bounce',
-    input: MovementInput,
-  ) {
+  private jump(kind: 'jump' | 'double' | 'hop', input: MovementInput) {
     const c = this.config,
       v = this.velocity
     if (kind === 'double') {
@@ -64,9 +53,8 @@ export class PlayerMovementController {
       redirect(v, input.x, input.z, c.airRedirect)
     }
     if (kind === 'hop') hopBoost(v, input.x, input.z, c)
-    v.y = kind === 'bounce' ? c.bounceSpeed : c.jump
+    v.y = c.jump
     this.jumpIntent = 0
-    this.bounceTime = 0
     this.landedAgo = Infinity
     this.jumpedThisTick = true
     this.slide(false)
@@ -76,13 +64,9 @@ export class PlayerMovementController {
     if (this.jumpIntent <= 0) return
     if (contact.grounded) {
       const hopEligible = this.landedAgo <= this.config.hopWindow
-      this.jump(
-        this.bounceTime > 0 ? 'bounce' : hopEligible ? 'hop' : 'jump',
-        input,
-      )
+      this.jump(hopEligible ? 'hop' : 'jump', input)
       return
     }
-    if (this.slamming) return
     const wall = contact.wall
     const old = this.lastWall
     const different =
@@ -122,63 +106,39 @@ export class PlayerMovementController {
     this.jumpedThisTick = false
     this.dash.tick(dt)
     this.landedAgo += dt
-    this.bounceTime = Math.max(0, this.bounceTime - dt)
     this.jumpIntent = input.jump
       ? c.jumpBuffer
       : Math.max(0, this.jumpIntent - dt)
-    if (input.crouchPressed && !contact.grounded && !this.slamming) {
-      this.slamming = true
-      this.dash.active = 0
-      v.x *= c.slamCarry
-      v.z *= c.slamCarry
-      v.y = -c.slamSpeed
-    }
-    if (contact.grounded && input.crouchPressed)
-      this.slide(horizontal(v) >= c.slideMin)
-    if (
-      this.sliding &&
-      (!input.crouch || !contact.grounded || horizontal(v) < c.slideMin)
-    )
-      this.slide(false)
+    this.slide(input.crouchPressed || (this.sliding && input.crouch))
     this.resolveJump(contact, input)
-    if (
-      input.dash &&
-      !this.slamming &&
-      this.dash.use(v, input.x, input.z, yaw)
-    ) {
+    if (input.dash && this.dash.use(v, input.x, input.z, yaw)) {
       this.events.emit('PLAYER_DASHED', { charges: this.dash.available })
     }
-    if (!this.slamming && this.dash.active <= 0 && !this.jumpedThisTick)
+    if (this.dash.active <= 0 && !this.jumpedThisTick)
       integrateMomentum(v, input, contact, this.sliding, dt, c)
-    if (!contact.grounded || v.y > 0 || this.slamming)
+    if (!contact.grounded || v.y > 0)
       v.y = Math.max(-c.maxFall, v.y - c.gravity * dt)
     else v.y = -c.gravity * dt
     capHorizontal(v, c.max)
   }
-  afterMove(
-    prior: Contacts,
-    next: Contacts,
-    position: Vec3,
-    input: MovementInput,
-  ) {
+  afterMove(prior: Contacts, next: Contacts, input: MovementInput) {
     if (!next.grounded || this.jumpedThisTick) return
     if (!prior.grounded) {
       const speed = Math.max(0, -this.velocity.y)
+      if (this.sliding) {
+        const v = this.velocity,
+          n = next.normal
+        const into = v.x * n.x + v.y * n.y + v.z * n.z
+        if (into < 0) {
+          v.x -= n.x * into
+          v.z -= n.z * into
+          capHorizontal(v, this.config.max)
+        }
+      }
       this.airJumps = this.config.jumps - 1
       this.lastWall = null
       this.landedAgo = speed >= this.config.hopMinImpact ? 0 : Infinity
       this.events.emit('PLAYER_LANDED', { speed })
-      if (this.slamming) {
-        this.slamming = false
-        this.bounceTime = this.config.hopWindow
-        this.events.emit('PLAYER_GROUND_SLAMMED', {
-          position: { ...position },
-          normal: { ...next.normal },
-          impactSpeed: speed,
-        })
-        if (input.crouch)
-          this.slide(horizontal(this.velocity) >= this.config.slideMin)
-      }
       if (this.jumpIntent > 0) this.resolveJump(next, input)
     }
     if (!this.jumpedThisTick) this.velocity.y = 0

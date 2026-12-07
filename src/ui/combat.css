@@ -294,8 +294,7 @@
 
 .reload-penalty {
   position: absolute;
-  left: 0;
-  top: calc(100% + 3px);
-  height: 2px;
-  background: #ffb9a7;
+  inset: 0 0 0 auto;
+  border-left: 1px solid #ffb9a7;
+  background: repeating-linear-gradient(120deg, #ad6658 0 2px, #552e2a 2px 5px);
 }

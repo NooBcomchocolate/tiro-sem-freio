@@ -24,7 +24,6 @@ export class CombatSystem {
   lastDamage: readonly DamageResult[] = []
   private sequence = 0
   private wallJump = -Infinity
-  private slamBounce = -Infinity
   private hitscan: Hitscan
   private damage: DamageResolver
   private off: (() => void)[]
@@ -40,14 +39,11 @@ export class CombatSystem {
     this.hitscan = new Hitscan(physics, hitboxes)
     this.damage = new DamageResolver(events)
     const clearMovement = () => {
-      this.wallJump = this.slamBounce = -Infinity
+      this.wallJump = -Infinity
     }
     this.off = [
       events.on('PLAYER_WALL_JUMPED', () => {
         this.wallJump = this.time
-      }),
-      events.on('PLAYER_JUMPED', ({ kind }) => {
-        if (kind === 'bounce') this.slamBounce = this.time
       }),
       events.on('PLAYER_LANDED', clearMovement),
       events.on('PLAYER_RESPAWNED', clearMovement),
@@ -55,7 +51,7 @@ export class CombatSystem {
   }
 
   fire(
-    movement: Omit<ShotMovement, 'sinceWallJump' | 'sinceSlamBounce'>,
+    movement: Omit<ShotMovement, 'sinceWallJump'>,
     ray: AimRay,
     magnetism: boolean,
   ) {
@@ -66,7 +62,6 @@ export class CombatSystem {
     const contextMovement: ShotMovement = {
       ...movement,
       sinceWallJump: this.time - this.wallJump,
-      sinceSlamBounce: this.time - this.slamBounce,
     }
     const context: ShotContext = {
       id: ++this.sequence,
@@ -126,7 +121,7 @@ export class CombatSystem {
 
   reset() {
     this.time = 0
-    this.wallJump = this.slamBounce = -Infinity
+    this.wallJump = -Infinity
     this.lastDamage = []
     this.lastTrace = null
     this.weapon.reset()

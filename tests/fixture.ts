@@ -50,7 +50,6 @@ export function fixture(extra: Partial<Arena> = {}, obstacles: Block[] = []) {
   events.on('PLAYER_SLIDE_STARTED', () => log.push('slide'))
   events.on('PLAYER_WALL_JUMPED', () => log.push('wall'))
   events.on('JUMP_PAD_ACTIVATED', () => log.push('pad'))
-  events.on('PLAYER_GROUND_SLAMMED', () => log.push('slam'))
   const step = (
     input: Partial<PlayerInput> = {},
     aim: { yaw?: number; pitch?: number; assist?: boolean } = {},

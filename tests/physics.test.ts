@@ -1,8 +1,10 @@
-import { it, expect, describe } from 'vitest'
+import { it, expect, describe, vi } from 'vitest'
+import R from '@dimforge/rapier3d-compat'
 import { block, fixture, dt } from './fixture'
 import { FixedClock } from '../src/core/fixedClock'
 import { vec, horizontal } from '../src/shared/math'
 import { gameConfig } from '../src/config/game'
+import { solarYard } from '../src/world/arenas/solarYard'
 describe('mundo físico e tempo', () => {
   it('produz a mesma trajetória a 30, 60 e 144 FPS', () => {
     function simulate(fps: number) {
@@ -12,10 +14,12 @@ describe('mundo físico e tempo', () => {
       for (let frame = 0; frame < fps * 3; frame++) {
         clock.advance(1 / fps, () => {
           f.step({
-            z: -1,
+            z: tick < 30 || tick >= 65 ? -1 : 0,
             jump: tick === 24 || tick === 38,
             dash: tick === 90,
-            x: 0,
+            crouchPressed: tick === 27,
+            crouch: tick >= 27 && tick < 38,
+            x: tick >= 30 && tick < 65 ? 1 : 0,
           })
           tick++
         })
@@ -73,6 +77,70 @@ describe('mundo físico e tempo', () => {
     f.until(() => f.s.physics.feet.z < -8.6, { z: -1 })
     f.step()
     expect(f.s.physics.height).toBe(gameConfig.physics.standing)
+  })
+  it('sincroniza o centro da cápsula com os pés antes da varredura após trocar de altura', () => {
+    const { s } = fixture()
+    for (const [low, height] of [
+      [true, gameConfig.physics.low],
+      [false, gameConfig.physics.standing],
+    ] as const) {
+      s.physics.posture(low)
+      expect(s.physics.height).toBe(height)
+      expect(s.physics.playerCollider.translation().y).toBeCloseTo(
+        s.physics.feet.y + height / 2,
+        5,
+      )
+    }
+  })
+  it('sai da cunha sob a rampa leste do Pátio Solar após dash e tentativa de levantar', () => {
+    const f = fixture({ ...solarYard, spawn: vec(27.9, 0.038, 5.4) })
+    f.run(8)
+    f.step({ crouch: true, crouchPressed: true, dash: true, x: -1 })
+    f.until(() => f.s.physics.feet.x < 25, { crouch: true })
+    f.step({ z: 1 })
+    expect(f.s.physics.height).toBe(gameConfig.physics.low)
+    f.step({ dash: true, z: 1 })
+    f.run(30, { z: 1 })
+    expect(f.s.physics.feet.y).toBeCloseTo(0, 1)
+    expect(f.s.physics.feet.z).toBeLessThan(8.5)
+    f.until(() => f.s.physics.feet.z < 4, { z: -1 })
+    f.step()
+    expect(f.s.physics.height).toBe(gameConfig.physics.standing)
+    expect(f.s.combat.time).toBeGreaterThan(0)
+  })
+  it('rejeita uma varredura com destino dentro de um sólido e permite recuar sem reset', () => {
+    const f = fixture({}, [block('wall', 0.9, 1.5, 0, 0.2, 3, 10)])
+    f.run(8)
+    f.step({ fire: true })
+    const before = { ...f.s.physics.feet }
+    // Inject a bad motor result, while keeping the real overlap query and wall.
+    vi.spyOn(
+      R.KinematicCharacterController.prototype,
+      'computedMovement',
+    ).mockReturnValueOnce(vec(0.9, 0, 0))
+    try {
+      f.step({ dash: true, x: 1 })
+    } finally {
+      vi.restoreAllMocks()
+    }
+    expect(f.s.physics.feet).toEqual(before)
+    expect(horizontal(f.s.physics.resolvedVelocity)).toBe(0)
+    f.until(() => f.s.physics.feet.x < -0.5, { x: -1 })
+    expect(f.s.combat.weapon.read(f.s.combat.time).ammo).toBe(4)
+    expect(f.s.player.dash.available).toBe(1)
+  })
+  it('projeta a chegada do slide aéreo na tangente de uma rampa', () => {
+    const f = fixture({ spawn: vec(0, 3.8, 0) }, [
+      block('slope', 0, 1.7, 0, 9, 0.4, 16, 0.23),
+    ])
+    f.step({ crouch: true, crouchPressed: true, x: 1 })
+    f.until(() => f.s.physics.contacts.grounded, { crouch: true, x: 1 })
+    const { velocity, sliding } = f.s.player
+    expect(sliding).toBe(true)
+    expect(f.s.physics.contacts.normal.z).toBeGreaterThan(0.15)
+    expect(velocity.x).toBeGreaterThan(4)
+    expect(velocity.z).toBeGreaterThan(1)
+    expect(horizontal(velocity)).toBeLessThan(gameConfig.movement.max)
   })
   it('projeta a gravidade e acelera slide em descida', () => {
     const a = 0.23

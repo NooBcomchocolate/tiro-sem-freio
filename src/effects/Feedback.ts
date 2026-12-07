@@ -21,7 +21,6 @@ export class Feedback {
           jump: 'Salto',
           double: 'Salto aéreo',
           hop: 'Bunny hop',
-          bounce: 'Slam bounce',
         }
         pulse(
           labels[e.kind],
@@ -33,9 +32,6 @@ export class Feedback {
       events.on('PLAYER_SLIDE_STARTED', () => pulse('Slide', 100, 52, 0.16)),
       events.on('PLAYER_WALL_JUMPED', () => pulse('Wall jump', 210, 520, 0.11)),
       events.on('JUMP_PAD_ACTIVATED', () => pulse('Jump pad', 135, 630, 0.22)),
-      events.on('PLAYER_GROUND_SLAMMED', () =>
-        pulse('Ground slam', 125, 33, 0.26),
-      ),
       events.on('PLAYER_LANDED', (e) => {
         onLand(e.speed)
         if (e.speed > 6) this.tone(85, 38, 0.08)

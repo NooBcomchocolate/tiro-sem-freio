@@ -39,7 +39,7 @@ export interface Snapshot {
   restoring: boolean
   dashProgress: readonly number[]
   dashReady: boolean
-  grounded: boolean
+  sliding: boolean
   speed: number
   charges: number
   totalCharges: number
@@ -59,7 +59,7 @@ export const initialSnapshot: Snapshot = {
   restoring: false,
   dashProgress: [],
   dashReady: true,
-  grounded: false,
+  sliding: false,
   speed: 0,
   charges: 2,
   totalCharges: 2,

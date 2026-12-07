@@ -63,10 +63,6 @@
 .touch-action[data-ready='false']:not([data-pressed]) {
   border-color: #978a78;
 }
-.touch-action small {
-  color: #ffe0c0;
-  font: 8px/1 var(--mono);
-}
 .touch-charges {
   display: flex;
   gap: 2px;

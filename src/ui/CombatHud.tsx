@@ -80,31 +80,39 @@ export function CombatHud({
               className="reload-track"
               role="progressbar"
               aria-label="Recarga ativa"
-              aria-valuenow={Math.round(reload.progress * 100)}
+              aria-valuenow={Math.round(reload.timeline * 100)}
             >
               <i
                 className="reload-good"
                 style={{
-                  left: reload.good[0] * 100 + '%',
-                  width: (reload.good[1] - reload.good[0]) * 100 + '%',
+                  left: reload.good[0] * reload.nominalShare * 100 + '%',
+                  width:
+                    (reload.good[1] - reload.good[0]) *
+                      reload.nominalShare *
+                      100 +
+                    '%',
                 }}
               />
               <i
                 className="reload-perfect"
                 style={{
-                  left: reload.perfect[0] * 100 + '%',
-                  width: (reload.perfect[1] - reload.perfect[0]) * 100 + '%',
+                  left: reload.perfect[0] * reload.nominalShare * 100 + '%',
+                  width:
+                    (reload.perfect[1] - reload.perfect[0]) *
+                      reload.nominalShare *
+                      100 +
+                    '%',
                 }}
               />
-              {reload.penalty > 0 && (
+              {reload.nominalShare < 1 && (
                 <i
                   className="reload-penalty"
-                  style={{ width: reload.penalty * 100 + '%' }}
+                  style={{ left: reload.nominalShare * 100 + '%' }}
                 />
               )}
               <i
                 className="reload-playhead"
-                style={{ left: reload.progress * 100 + '%' }}
+                style={{ left: reload.timeline * 100 + '%' }}
               />
             </div>
           )}

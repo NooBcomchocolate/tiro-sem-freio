@@ -1,7 +1,19 @@
 import type { MovementTuning } from '../../config/game'
 import type { MovementInput } from '../../input/InputManager'
-import { capHorizontal, horizontal, type Vec3 } from '../../shared/math'
+import { capHorizontal, clamp, horizontal, type Vec3 } from '../../shared/math'
 import type { Contacts } from './contracts'
+
+function steer(v: Vec3, x: number, z: number, limit: number) {
+  const cross = v.x * z - v.z * x
+  const dot = v.x * x + v.z * z
+  const angle = clamp(Math.atan2(cross || 0, dot), -limit, limit)
+  const { x: vx, z: vz } = v
+  const cos = Math.cos(angle),
+    sin = Math.sin(angle)
+  v.x = vx * cos - vz * sin
+  v.z = vx * sin + vz * cos
+}
+
 export function integrateMomentum(
   v: Vec3,
   input: MovementInput,
@@ -11,34 +23,41 @@ export function integrateMomentum(
   c: MovementTuning,
 ) {
   const { x, z } = input
-  const moving = x !== 0 || z !== 0
+  const strength = Math.min(1, Math.hypot(x, z))
   const speed = horizontal(v)
-  if (slide) {
+  if (!contact.grounded) {
+    const decay = Math.exp(-c.airDrag * dt)
+    v.x *= decay
+    v.z *= decay
+    if (strength > 0) {
+      if (speed > 0)
+        steer(v, x, z, c.airSteer * strength * Math.min(1, speed / c.base) * dt)
+      const target = c.base * strength
+      const add = Math.min(
+        c.airAccel * strength * dt,
+        Math.max(0, target - horizontal(v)),
+      )
+      v.x += (x / strength) * add
+      v.z += (z / strength) * add
+    }
+  } else if (slide && speed >= c.slideMin) {
     const n = contact.normal
     v.x += c.gravity * n.x * n.y * dt
     v.z += c.gravity * n.z * n.y * dt
-    const dot = v.x * x + v.z * z
-    if (moving && speed > 0) {
-      const lateralX = x - (v.x * dot) / (speed * speed),
-        lateralZ = z - (v.z * dot) / (speed * speed)
-      v.x += lateralX * c.slideTurn * dt
-      v.z += lateralZ * c.slideTurn * dt
-    }
+    if (strength > 0) steer(v, x, z, (c.slideTurn * strength * dt) / speed)
     const drag = Math.max(0, 1 - (c.slideDrag * dt) / Math.max(speed, 0.01))
     v.x *= drag
     v.z *= drag
   } else {
-    const drag = contact.grounded ? c.groundDrag : c.airDrag
     // Ground control converges on cruise speed while excess momentum decays separately.
-    const decay = Math.exp(-drag * dt * (moving && contact.grounded ? 0.18 : 1))
+    const decay = Math.exp(-c.groundDrag * dt * (strength > 0 ? 0.18 : 1))
     v.x *= decay
     v.z *= decay
-    if (moving) {
-      const strength = Math.min(1, Math.hypot(x, z))
+    if (strength > 0) {
       const along = (v.x * x + v.z * z) / strength
       const add = Math.min(
         Math.max(0, c.base * strength - along) / strength,
-        (contact.grounded ? c.groundAccel : c.airAccel) * dt,
+        c.groundAccel * dt,
       )
       if (along < 0) {
         const loss = Math.exp(-c.turnLoss * dt)

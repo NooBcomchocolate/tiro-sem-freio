@@ -89,6 +89,16 @@ test('sniper com pointer lock, Quick-Scope, recarga durante a pausa e reinício'
   await page.keyboard.press('r')
   await advance(page, 2)
   await expect(page.getByText('Recarga falha', { exact: true })).toBeVisible()
+  const penalty = page.locator('.reload-penalty')
+  const left = await penalty.evaluate(
+    (element) => (element as HTMLElement).style.left,
+  )
+  expect(parseFloat(left)).toBeCloseTo(100 / 1.4)
+  await advance(page, 60)
+  await expect(ammo(page)).toHaveText('4')
+  expect(
+    Number(await reload(page).getAttribute('aria-valuenow')),
+  ).toBeGreaterThan(71)
   await page.keyboard.press('Escape')
   await page.getByRole('button', { name: 'Reiniciar' }).click()
   await expect

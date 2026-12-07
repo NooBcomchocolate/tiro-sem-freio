@@ -27,13 +27,12 @@ export interface GameEvents {
   CRITICAL_HIT: DamageResult
   DAMAGE_APPLIED: DamageResult
   TARGET_ELIMINATED: DamageResult
-  PLAYER_JUMPED: { kind: 'jump' | 'double' | 'hop' | 'bounce'; speed: number }
+  PLAYER_JUMPED: { kind: 'jump' | 'double' | 'hop'; speed: number }
   PLAYER_LANDED: { speed: number }
   PLAYER_DASHED: { charges: number }
   PLAYER_SLIDE_STARTED: { speed: number }
   PLAYER_SLIDE_ENDED: undefined
   PLAYER_WALL_JUMPED: { surface: string; normal: Vec3 }
-  PLAYER_GROUND_SLAMMED: { position: Vec3; normal: Vec3; impactSpeed: number }
   JUMP_PAD_ACTIVATED: { id: string }
   PLAYER_RESPAWNED: { position: Vec3 }
   GAME_PAUSED: undefined

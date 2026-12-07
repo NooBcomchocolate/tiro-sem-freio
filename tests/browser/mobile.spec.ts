@@ -396,9 +396,7 @@ test('mobile roda com joystick, câmera, pulo e dash ao mesmo tempo e limpa inte
   }
   const hold = {
     id: 12,
-    ...(await center(
-      page.getByRole('button', { name: 'Slide / Ground Slam' }),
-    )),
+    ...(await center(page.getByRole('button', { name: 'Slide', exact: true }))),
   }
   await fingers('touchStart', original, hold)
   await fingers('touchMove', { ...original, y: original.y - 50 }, hold)
@@ -450,9 +448,7 @@ test('mobile aciona slide mantido e gira a câmera com joystick flutuante', asyn
   await expect.poll(speed).toBeGreaterThan(3)
   const slide = {
     id: 3,
-    ...(await center(
-      page.getByRole('button', { name: 'Slide / Ground Slam' }),
-    )),
+    ...(await center(page.getByRole('button', { name: 'Slide', exact: true }))),
   }
   await session.send('Input.dispatchTouchEvent', {
     type: 'touchStart',
@@ -470,6 +466,80 @@ test('mobile aciona slide mantido e gira a câmera com joystick flutuante', asyn
     touchPoints: [],
   })
   await expect(debug).not.toContainText('Estado  Slide')
+})
+
+test('mobile conserva a subida ao ativar Slide no ar e aceita curva pelo joystick e câmera', async ({
+  browserName,
+  page,
+}) => {
+  test.skip(browserName !== 'chromium', 'Multitouch nativo usa CDP')
+  await installArenaClock(page)
+  await open(page, { debug: true })
+  await start(page)
+  await advance(page, 4)
+  const fingers = await touchSession(page)
+  const debug = page.locator('.debug')
+  const slideButton = page.getByRole('button', { name: 'Slide', exact: true })
+  const joystick = page.locator('[data-touch=joystick]')
+  const canvas = page.locator('canvas')
+  await canvas.evaluate((element) => {
+    const surface = element as HTMLCanvasElement
+    surface.addEventListener('pointermove', (event) => {
+      element.setAttribute('data-test-look-x', String(event.clientX))
+    })
+  })
+  const joy = {
+    id: 1,
+    ...(await center(joystick)),
+  }
+  const jump = {
+    id: 2,
+    ...(await center(page.getByRole('button', { name: 'Pular', exact: true }))),
+  }
+  const slide = { id: 3, ...(await center(slideButton)) }
+  const look = { id: 4, x: 630, y: 145 }
+  const velocity = async () => {
+    const row = (await debug.innerText())
+      .split('\n')
+      .find((line) => line.startsWith('Vel.'))!
+    return row.slice(4).trim().split(' / ').map(Number)
+  }
+  await fingers('touchStart', joy, look)
+  joy.y -= 42
+  await fingers('touchMove', joy, look)
+  await advance(page, 12)
+  await fingers('touchStart', joy, look, jump)
+  await advance(page, 4)
+  expect((await velocity())[1]).toBeGreaterThan(0)
+  await fingers('touchStart', joy, look, jump, slide)
+  joy.x += 45
+  joy.y += 42
+  look.x += 30
+  await fingers('touchMove', joy, look, jump, slide)
+  // Chromium can deliver pointer moves after dispatchTouchEvent returns.
+  await expect(canvas).toHaveAttribute('data-test-look-x', String(look.x))
+  await expect
+    .poll(() =>
+      joystick.evaluate((element) =>
+        parseFloat(element.style.getPropertyValue('--stick-x')),
+      ),
+    )
+    .toBeGreaterThan(10)
+  await advance(page, 4)
+  await expect(slideButton).toHaveAttribute('aria-pressed', 'true')
+  await expect(debug).toContainText('Estado  Slide')
+  await expect(debug).toContainText('Solo    não')
+  await expect(debug).toContainText('Visão   -0.180 / 0.000')
+  const [right, up, forward] = await velocity()
+  expect(up).toBeGreaterThan(0)
+  expect(right).toBeGreaterThan(0)
+  expect(forward).toBeLessThan(0)
+  await advance(page, 27)
+  await expect(debug).toContainText('Solo    sim')
+  await expect(slideButton).toHaveAttribute('aria-pressed', 'true')
+  await fingers('touchEnd')
+  await advance(page, 4)
+  await expect(slideButton).toHaveAttribute('aria-pressed', 'false')
 })
 
 test('mobile gira a viewport, pausa e retoma sem aplicar toques antigos', async ({

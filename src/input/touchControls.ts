@@ -11,7 +11,7 @@ export const touchControls = {
   jump: { label: 'Pular', text: 'Pulo', binding: { action: 'Jump' } },
   dash: { label: 'Dash', text: 'Dash', binding: { action: 'Dash' } },
   crouch: {
-    label: 'Slide / Ground Slam',
+    label: 'Slide',
     text: 'Slide',
     binding: { action: 'Crouch' },
   },

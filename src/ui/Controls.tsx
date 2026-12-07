@@ -4,7 +4,7 @@ const controls = [
   ['Mouse', 'Olhar'],
   ['Espaço', 'Saltar'],
   ['Shift', 'Dash'],
-  ['Ctrl', 'Slide / Slam'],
+  ['Ctrl', 'Slide'],
   ['Mouse E', 'Disparar'],
   ['Mouse D', 'Mira'],
   ['R', 'Recarregar'],

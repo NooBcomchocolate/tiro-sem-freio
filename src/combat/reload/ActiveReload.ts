@@ -14,25 +14,22 @@ export class ActiveReload {
     readonly tuning: Readonly<ReloadTuning>,
   ) {}
 
+  private get failureDelay() {
+    return this.result === 'failed'
+      ? this.tuning.duration * this.tuning.failureFraction
+      : 0
+  }
+
+  get duration() {
+    return this.tuning.duration + this.failureDelay
+  }
+
   get end() {
-    return (
-      this.started +
-      this.tuning.duration +
-      (this.result === 'failed' ? this.tuning.failureDelay : 0)
-    )
+    return this.started + this.duration
   }
 
   progress(now: number) {
     return clamp((now - this.started) / this.tuning.duration, 0, 1)
-  }
-
-  failureProgress(now: number) {
-    if (this.result !== 'failed' || this.tuning.failureDelay <= 0) return 0
-    return clamp(
-      (now - this.started - this.tuning.duration) / this.tuning.failureDelay,
-      0,
-      1,
-    )
   }
 
   attempt(now: number): ReloadResult | null {

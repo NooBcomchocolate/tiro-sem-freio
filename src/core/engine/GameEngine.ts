@@ -376,11 +376,8 @@ export class GameEngine {
         dashProgress: s.player.dash.remaining.map(
           (time) => 1 - time / this.tuning.dashRecharge,
         ),
-        dashReady:
-          s.player.dash.available > 0 &&
-          s.player.dash.active === 0 &&
-          !s.player.slamming,
-        grounded: s.physics.contacts.grounded,
+        dashReady: s.player.dash.available > 0 && s.player.dash.active === 0,
+        sliding: s.player.sliding,
       }),
       charges: s.player.dash.available,
       totalCharges: s.player.dash.remaining.length,
@@ -429,7 +426,7 @@ export class GameEngine {
         weapon.cooldown.toFixed(2) +
         ' s',
       'Recarga ' +
-        (weapon.reload ? Math.round(weapon.reload.progress * 100) + '%' : '—') +
+        (weapon.reload ? Math.round(weapon.reload.timeline * 100) + '%' : '—') +
         ' · ' +
         (weapon.reload?.result ?? weapon.lastReload ?? '—'),
       'Cinético +' + Math.round(kinetic * 100) + '%',

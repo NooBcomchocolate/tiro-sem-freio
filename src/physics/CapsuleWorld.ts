@@ -23,6 +23,14 @@ export class CapsuleWorld {
     standing: new R.Capsule(p.standing / 2 - p.radius, p.radius),
     low: new R.Capsule(p.low / 2 - p.radius, p.radius),
   }
+  private clearance = {
+    standing: new R.Capsule(
+      p.standing / 2 - p.radius,
+      p.radius - p.penetrationTolerance,
+    ),
+    low: new R.Capsule(p.low / 2 - p.radius, p.radius - p.penetrationTolerance),
+  }
+  private head = new R.Ball(p.radius)
   private eyeShape = new R.Ball(gameConfig.camera.eyeRadius)
   private ray = new R.Ray(vec(), vec(0, -1, 0))
   readonly resolvedVelocity = vec()
@@ -148,8 +156,29 @@ export class CapsuleWorld {
     if (this.height === height) return
     const shape = wantsLow ? this.shapes.low : this.shapes.standing
     const center = vec(this.feet.x, this.feet.y + height / 2, this.feet.z)
-    if (
-      !wantsLow &&
+    if (!wantsLow) {
+      // The lower cap stays anchored. Sweep the upper cap through the new volume.
+      const ceiling = this.world.castShape(
+        vec(center.x, this.feet.y + this.height - p.radius, center.z),
+        upRotation,
+        vec(0, 1, 0),
+        this.head,
+        p.skin,
+        height - this.height,
+        true,
+        R.QueryFilterFlags.EXCLUDE_SENSORS,
+        undefined,
+        this.collider,
+      )
+      if (ceiling || this.overlaps(center, shape)) return
+    }
+    this.collider.setShape(shape)
+    this.body.setTranslation(center, true)
+    this.world.propagateModifiedBodyPositionsToColliders()
+    this.height = height
+  }
+  private overlaps(center: Vec3, shape: R.Shape) {
+    return (
       this.world.intersectionWithShape(
         center,
         upRotation,
@@ -157,12 +186,8 @@ export class CapsuleWorld {
         R.QueryFilterFlags.EXCLUDE_SENSORS,
         undefined,
         this.collider,
-      )
+      ) !== null
     )
-      return
-    this.collider.setShape(shape)
-    this.body.setTranslation(center, true)
-    this.height = height
   }
   move(v: Vec3, dt: number) {
     const n = this.contacts.normal
@@ -190,31 +215,43 @@ export class CapsuleWorld {
       if (n.y < -0.6 && v.y > 0) v.y = 0
       if (Math.abs(n.y) < 0.22 && hit.collider) {
         wall = this.surface(hit.collider.handle, n)
-        const into = v.x * n.x + v.z * n.z
-        if (into < 0) {
-          v.x -= n.x * into
-          v.z -= n.z * into
-        }
+      }
+      // Oblique undersides can oppose horizontal travel just like vertical walls.
+      const horizontalNormal2 = n.x * n.x + n.z * n.z
+      const into = v.x * n.x + v.z * n.z
+      if (into < 0 && horizontalNormal2 > 1e-6) {
+        const remove = into / horizontalNormal2
+        v.x -= n.x * remove
+        v.z -= n.z * remove
       }
     }
-    this.resolvedVelocity.x = move.x / dt
-    this.resolvedVelocity.y = move.y / dt
-    this.resolvedVelocity.z = move.z / dt
     const center = this.body.translation()
-    center.x += move.x
-    center.y += move.y
-    center.z += move.z
-    this.body.setNextKinematicTranslation(center)
+    const end = vec(center.x + move.x, center.y + move.y, center.z + move.z)
+    const clearance =
+      this.height === p.low ? this.clearance.low : this.clearance.standing
+    // Discard a penetrating sweep before committing it. The same tick's start
+    // is still available for retreat and the session keeps all of its resources.
+    const rejected = this.overlaps(end, clearance)
+    const nextCenter = rejected ? center : end
+    this.resolvedVelocity.x = (nextCenter.x - center.x) / dt
+    this.resolvedVelocity.y = (nextCenter.y - center.y) / dt
+    this.resolvedVelocity.z = (nextCenter.z - center.z) / dt
+    if (rejected) v.x = v.y = v.z = 0
+    this.body.setNextKinematicTranslation(nextCenter)
     this.world.step()
-    this.feet.x = center.x
-    this.feet.y = center.y - this.height / 2
-    this.feet.z = center.z
+    if (!rejected) {
+      this.feet.x = nextCenter.x
+      this.feet.y = nextCenter.y - this.height / 2
+      this.feet.z = nextCenter.z
+    }
     const next = this.probe(
-      wasDescending && (this.motor.computedGrounded() || !!floorNormal),
+      !rejected &&
+        wasDescending &&
+        (this.motor.computedGrounded() || !!floorNormal),
     )
     if (wasDescending && this.supported(next)) next.grounded = true
-    if (floorNormal) next.normal = floorNormal
-    if (wall) next.wall = wall
+    if (!rejected && floorNormal) next.normal = floorNormal
+    if (!rejected && wall) next.wall = wall
     this.contacts = next
   }
   dispose() {

@@ -6,9 +6,7 @@ export interface ShotMovement {
   airborne: boolean
   dash: boolean
   slide: boolean
-  slam: boolean
   sinceWallJump: number
-  sinceSlamBounce: number
 }
 
 export type Trickshot =
@@ -18,7 +16,6 @@ export type Trickshot =
   | 'Dash Shot'
   | 'Slide Shot'
   | 'Wall Jump Shot'
-  | 'Slam Bounce Shot'
   | 'High-Speed Shot'
 
 export interface ShotContext {
@@ -44,7 +41,6 @@ export function classifyShot(m: ShotMovement, adsAge: number | null) {
   if (m.dash) tricks.push('Dash Shot')
   if (m.slide) tricks.push('Slide Shot')
   if (m.airborne && m.sinceWallJump <= recent) tricks.push('Wall Jump Shot')
-  if (m.airborne && m.sinceSlamBounce <= recent) tricks.push('Slam Bounce Shot')
   if (m.speed >= highSpeed) tricks.push('High-Speed Shot')
   return tricks
 }

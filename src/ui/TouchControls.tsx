@@ -43,7 +43,7 @@ export const TouchControls = memo(function TouchControls({
   dashProgress,
   dashReady,
   jumps,
-  grounded,
+  sliding,
   aiming,
   reloading,
 }: {
@@ -53,7 +53,7 @@ export const TouchControls = memo(function TouchControls({
   dashProgress: Snapshot['dashProgress']
   dashReady: boolean
   jumps: number
-  grounded: boolean
+  sliding: boolean
   aiming: boolean
   reloading: boolean
 }) {
@@ -104,7 +104,9 @@ export const TouchControls = memo(function TouchControls({
                 style={shape(x, y, size)}
                 data-ready={id === 'dash' ? dashReady : undefined}
                 data-reloading={id === 'reload' ? reloading : undefined}
-                aria-pressed={id === 'aim' ? aiming : undefined}
+                aria-pressed={
+                  id === 'aim' ? aiming : id === 'crouch' ? sliding : undefined
+                }
                 tabIndex={-1}
               >
                 <span>{control.text}</span>
@@ -134,7 +136,6 @@ export const TouchControls = memo(function TouchControls({
                     }
                   />
                 )}
-                {id === 'crouch' && <small>{grounded ? 'SOLO' : 'SLAM'}</small>}
               </button>
             )
           })}

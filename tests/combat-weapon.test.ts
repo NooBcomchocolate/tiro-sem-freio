@@ -162,7 +162,7 @@ describe('recarga ativa', () => {
     expect(weapon.fire(1.1)?.perfect).toBe(1)
   })
 
-  it('estende uma falha em 0,5 s e não aceita nova tentativa', () => {
+  it('estende a recarga falha de 1,8 s para 2,52 s e ignora novas tentativas', () => {
     const { weapon, events, update } = setup()
     let count = 0
     events.on('RELOAD_FAILED', () => count++)
@@ -170,16 +170,42 @@ describe('recarga ativa', () => {
     update(0.1, true)
     update(0.2, true)
     update(1.4, true)
-    update(2.399)
-    expect(weapon.read(2.399).reload?.result).toBe('failed')
-    update(2.4)
-    expect(weapon.read(2.4)).toMatchObject({
+    update(1.9)
+    const nominal = weapon.read(1.9).reload!
+    expect(nominal.remaining).toBeCloseTo(0.72)
+    expect(nominal.timeline).toBeCloseTo(1 / 1.4)
+    update(2.619)
+    expect(weapon.read(2.619).reload?.result).toBe('failed')
+    update(2.62)
+    expect(weapon.read(2.62)).toMatchObject({
       lastReload: 'failed',
       reload: null,
       ammo: 5,
       bonus: 1,
     })
     expect(count).toBe(1)
+  })
+
+  it('usa a duração efetiva capturada no início com um modificador de arma', () => {
+    const events = new EventBus()
+    let duration = 3
+    const weapon = new WeaponController(copySniper(), events, [
+      {
+        id: 'reload-duration',
+        priority: 0,
+        tune: (definition) => ({
+          ...definition,
+          reload: { ...definition.reload, duration },
+        }),
+      },
+    ])
+    weapon.fire(0)
+    weapon.update(1, 1 / 60, false, true)
+    duration = 2
+    weapon.update(1.2, 1 / 60, false, true)
+    expect(weapon.read(4).reload?.remaining).toBeCloseTo(1.2)
+    weapon.update(5.2, 1 / 60, false, false)
+    expect(weapon.read(5.2).lastReload).toBe('failed')
   })
 
   it('só avança quando o relógio da simulação volta a ser atualizado', () => {

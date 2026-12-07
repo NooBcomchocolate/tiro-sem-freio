@@ -94,22 +94,18 @@ describe('movimentação e combate no mesmo passo', () => {
     expect(f.s.combat.weapon.read(f.s.combat.time).reload).not.toBeNull()
   })
 
-  it('Ground Slam → Slam Bounce → Double Jump → disparo sem bônus vertical', () => {
+  it('Slide aéreo → Double Jump → disparo sem bônus vertical', () => {
     const f = fixture()
     f.run(6)
     f.step({ jump: true })
-    f.run(14)
+    f.run(8)
     f.step({ crouchPressed: true, crouch: true })
-    f.until(() => f.s.physics.contacts.groundDistance < 1.1, { crouch: true })
-    f.step({ jump: true, crouch: true })
-    f.until(() => f.log.includes('bounce'))
     f.step({ jump: true, fire: true })
-    expect(f.log).toEqual(['jump', 'slam', 'bounce', 'double'])
+    expect(f.log).toEqual(['jump', 'slide', 'double'])
     expect(f.s.player.airJumps).toBe(0)
     expect(f.s.combat.lastTrace?.shot.tricks).toEqual([
       'No-Scope',
       'Airborne Shot',
-      'Slam Bounce Shot',
     ])
     expect(f.s.combat.lastTrace?.shot.kinetic).toBe(0)
   })
@@ -150,9 +146,7 @@ describe('movimentação e combate no mesmo passo', () => {
       airborne: true,
       slide: false,
       dash: true,
-      slam: false,
       sinceWallJump: 0,
-      sinceSlamBounce: Infinity,
     }
     expect(classifyShot(motion, 0.3)).toContain('Quick-Scope')
     expect(classifyShot(motion, 0.301)).toEqual([

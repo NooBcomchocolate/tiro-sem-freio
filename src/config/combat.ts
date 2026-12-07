@@ -2,7 +2,7 @@ export interface ReloadTuning {
   duration: number
   good: readonly [number, number]
   perfect: readonly [number, number]
-  failureDelay: number
+  failureFraction: number
   perfectDamage: number
 }
 
@@ -33,7 +33,7 @@ const sniper: WeaponDefinition = {
     duration: 1.8,
     good: [0.55, 0.9],
     perfect: [0.65, 0.8],
-    failureDelay: 0.5,
+    failureFraction: 0.4,
     perfectDamage: 1.3,
   },
 }
