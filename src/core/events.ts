@@ -14,6 +14,9 @@ interface ReloadEvent extends WeaponEvent {
 }
 
 export interface GameEvents {
+  PLAYER_HURT: {hp:number;amount:number}
+  WAVE_CLEARED: {wave:number;boss:boolean}
+  RUN_ENDED: {seed:string;wave:number;kills:number;elapsed:number}
   WEAPON_FIRED: ShotTrace
   WEAPON_DRY_FIRE: WeaponEvent & { ammo: number }
   ADS_STARTED: WeaponEvent

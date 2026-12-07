@@ -30,6 +30,7 @@ export interface CombatSnapshot {
   kinetic: number
 }
 export interface Snapshot {
+  run: ReturnType<import('../../run/SurvivalRun').SurvivalRun['snapshot']> | null
   state: GameState
   prefs: Preferences
   mobilePrefs: MobilePreferences
@@ -51,6 +52,7 @@ export interface Snapshot {
 }
 export const initialSnapshot: Snapshot = {
   state: 'INITIALIZING',
+  run:null,
   prefs: readPreferences(),
   mobilePrefs: readMobilePreferences(),
   touchAvailable: false,

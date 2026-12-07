@@ -72,7 +72,7 @@ export class DamageResolver {
 
   apply(action: DamageAction, request: DamageRequest): DamageResult | null {
     const { target, context, region } = request
-    if (target.health <= 0 || !action.claim(context.source, target.id))
+    if (target.health <= 0 || !action.claim(context.source, target.id+'@'+target.life))
       return null
     const base = applyModifiers(request.base, context, request.offense)
     const kinetic = 1 + (request.kinetic ?? 0)

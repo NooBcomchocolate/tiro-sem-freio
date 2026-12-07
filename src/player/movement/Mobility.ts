@@ -6,6 +6,10 @@ export class DashCharges {
   constructor(private config: MovementTuning) {
     this.remaining = Array.from({ length: config.dashCharges }, () => 0)
   }
+  restoreOne() {
+    const index=this.remaining.indexOf(Math.max(...this.remaining))
+    if(index>=0)this.remaining[index]=0
+  }
   get available() {
     let ready = 0
     for (const time of this.remaining) if (time === 0) ready++

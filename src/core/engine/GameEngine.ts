@@ -1,3 +1,5 @@
+import { HordeView } from '../../rendering/HordeView'
+import type { Choice } from '../../roguelike/Build'
 import { copySniper } from '../../config/combat'
 import { kineticBonus } from '../../combat/damage/DamageResolver'
 import { AudioManager } from '../../audio/AudioManager'
@@ -59,6 +61,8 @@ export class GameEngine {
   private combatHud?: CombatFeedback
   private combatFx?: CombatEffects
   private combatDebug?: CombatDebug
+  private hordeView?:HordeView
+  private renderMs=0
   private targetView?: TargetView
   private weaponView?: ViewWeapon
   private off: (() => void)[] = []
@@ -170,6 +174,7 @@ export class GameEngine {
         this.viewport.preferred,
       )
       this.weaponView = new ViewWeapon(this.view.viewmodel)
+      this.hordeView=new HordeView(this.view.scene)
       this.targetView = new TargetView(this.view.scene, this.session.targets)
       this.combatFx = new CombatEffects(
         this.view.scene,
@@ -181,6 +186,7 @@ export class GameEngine {
       this.combatHud = new CombatFeedback(this.bus)
       this.combatDebug = new CombatDebug(this.view.scene)
       this.off = bindCombatAudio(this.bus, this.audio)
+      this.off.push(this.bus.on('PLAYER_HURT',()=>this.audio.play({from:120,to:42,duration:.14,volume:.18,wave:'triangle',noise:700})))
       this.view.setQuality(this.snapshot.prefs.quality)
       this.bindDebug(this.snapshot.prefs.debug)
       this.input = new InputManager(
@@ -258,6 +264,11 @@ export class GameEngine {
       this.snapshot.prefs.aimAssist,
     )
     this.fx!.tick(dt)
+    const phase=this.session!.run?.phase
+    if(phase==='draft'||phase==='over'){
+      this.state(phase==='draft'?'DRAFT':'GAME_OVER');this.input!.stop();this.session!.combat.weapon.setAim(false,this.session!.combat.time)
+      this.audio.suspend();this.updateHud()
+    }
   }
   private loop = (now: number) => {
     if (
@@ -283,6 +294,7 @@ export class GameEngine {
         const elapsed = governor ? governor.drawDelta(now) : dt
         let work: number | null = null
         if (elapsed >= 0) {
+          const drawStart=dbg?performance.now():0
           this.camera.draw(
             this.view.camera,
             this.session,
@@ -293,6 +305,7 @@ export class GameEngine {
           )
           this.drawCombat(alpha, elapsed)
           this.view.draw(true)
+          if(dbg)this.renderMs=performance.now()-drawStart
           if (governor) work = performance.now() - start
         }
         if (governor?.sample(dt, work))
@@ -346,6 +359,8 @@ export class GameEngine {
         prefs.effects,
         this.effectsQuality,
       )
+    const run=this.session!.run
+    this.hordeView!.draw(run?.horde,run?.elapsed??0,alpha)
     this.targetView!.draw(combat.time, alpha, prefs)
     this.combatDebug!.draw(combat.lastTrace, prefs)
   }
@@ -362,6 +377,7 @@ export class GameEngine {
     const weapon = combat.weapon.read(combat.time)
     const kinetic = kineticBonus(horizontal(s.physics.resolvedVelocity))
     this.publish({
+      run:s.run?.snapshot()??null,
       combat: {
         weapon,
         kinetic,
@@ -374,7 +390,7 @@ export class GameEngine {
       speed,
       ...(this.snapshot.mobile && {
         dashProgress: s.player.dash.remaining.map(
-          (time) => 1 - time / this.tuning.dashRecharge,
+          (time) => 1 - time / s.player.config.dashRecharge,
         ),
         dashReady: s.player.dash.available > 0 && s.player.dash.active === 0,
         sliding: s.player.sliding,
@@ -413,6 +429,7 @@ export class GameEngine {
     const { lastTrace, lastDamage } = this.session!.combat
     const { particles, tracers } = this.combatFx!.active
     return [
+      ...(this.session!.run ? this.runDiagnostics() : []),
       'Sniper  ' +
         weapon.ammo +
         '/' +
@@ -463,6 +480,19 @@ export class GameEngine {
       'Efeitos ' + particles + ' partículas / ' + tracers + ' trilhas',
     ]
   }
+  private runDiagnostics(){
+    const r=this.session!.run!, n=r.horde.entities.size,bolts=r.horde.bolts.active.size
+    return [n+' hostis · '+bolts+' projéteis · '+(n+bolts+1)+' entidades',
+      'IA '+r.aiMs.toFixed(2)+' ms · física '+r.physicsMs.toFixed(2)+' ms · render CPU '+this.renderMs.toFixed(2)+' ms']
+  }
+  private replaceSession(seed?:string){
+    this.targetView!.dispose()
+    this.session!.dispose()
+    this.hordeView!.dispose()
+    this.hordeView=new HordeView(this.view!.scene)
+    this.session=new Session(solarYard,this.bus,this.tuning,this.weaponTuning,[],seed)
+    this.targetView=new TargetView(this.view!.scene,this.session.targets)
+  }
   private setMobile(mobile: boolean) {
     if (mobile === this.snapshot.mobile) return
     this.governor = mobile
@@ -491,7 +521,7 @@ export class GameEngine {
     }
     return true
   }
-  play(pointerType = '') {
+  play(pointerType = '', mode:'training'|'survival'='training',seed='') {
     if (
       !this.session ||
       this.contextLost ||
@@ -508,7 +538,12 @@ export class GameEngine {
       void this.viewport.enter()
       return
     }
-    if (!resume) this.resetSession()
+    if (!resume){
+      if(mode==='survival'){
+        const actual=seed.trim()||Array.from(crypto.getRandomValues(new Uint32Array(2)),n=>n.toString(36)).join('-')
+        this.replaceSession(actual);this.resetSession(false)
+      }else this.resetSession()
+    }
     this.state('PLAYING')
     this.audio.unlock()
     this.input!.start(mobile)
@@ -516,8 +551,8 @@ export class GameEngine {
     if (resume) this.bus.emit('GAME_RESUMED', undefined)
     this.updateHud()
   }
-  private resetSession() {
-    this.session!.reset()
+  private resetSession(resetWorld=true) {
+    if(resetWorld)this.session!.reset()
     this.audio.reset()
     this.fx!.reset()
     this.combatHud!.reset()
@@ -530,9 +565,23 @@ export class GameEngine {
     this.view!.camera.updateProjectionMatrix()
   }
   restart(pointerType = '') {
-    if (this.machine.current !== 'PAUSED' || this.contextLost) return
+    if (this.contextLost)return
+    if(this.machine.current==='GAME_OVER'){
+      const seed=this.session!.seed
+      this.menu();this.play(pointerType,'survival',seed);return
+    }
+    if (this.machine.current !== 'PAUSED') return
     this.resetSession()
     this.play(pointerType)
+  }
+  choose(choice:Choice,pointerType=''){
+    const s=this.session
+    if(this.machine.current!=='DRAFT'||this.contextLost || (this.snapshot.mobile&&this.viewport.portrait) || !s?.run?.choose(choice,s.player,s.combat.weapon))return
+    this.state('PLAYING')
+    const mobile=isTouchPointer(pointerType)||this.snapshot.mobile
+    this.setMobile(mobile);this.audio.unlock();this.input!.start(mobile)
+    if(mobile)void this.viewport.enter()
+    this.updateHud()
   }
   pause() {
     if (!this.state('PAUSED')) return
@@ -551,6 +600,7 @@ export class GameEngine {
     this.audio.suspend()
     this.view!.debug(this.session!.physics, false)
     this.combatFx!.reset()
+    if(this.session!.run){this.replaceSession();this.publish({run:null})}
   }
   private bindDebug(enabled: boolean) {
     this.view?.countSubmissions(enabled)
@@ -648,6 +698,7 @@ export class GameEngine {
     this.combatHud?.dispose()
     this.combatFx?.dispose()
     this.combatDebug?.dispose()
+    this.hordeView?.dispose()
     this.targetView?.dispose()
     this.weaponView?.dispose()
     this.session?.dispose()
