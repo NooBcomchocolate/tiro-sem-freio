@@ -48,8 +48,8 @@ function App() {
     savedVolume = useRef(0.55)
   const [engine, setEngine] = useState<GameEngine | null>(null),
     [settings, setSettings] = useState(false),
-    [seed,setSeed]=useState(''),
-    [showBuild,setShowBuild]=useState(false),
+    [seed, setSeed] = useState(''),
+    [showBuild, setShowBuild] = useState(false),
     [full, setFull] = useState(false),
     [loadFailed, setLoadFailed] = useState(false)
   useEffect(() => {
@@ -111,9 +111,33 @@ function App() {
             {paused ? 'Menu principal' : 'Voltar'}
           </button>
         </section>
-      ) : s.state==='DRAFT' && s.run ? <Draft run={s.run} disabled={s.restoring} choose={(id,e)=>engine?.choose(id,pointer(e))}/> :
-      s.state==='GAME_OVER' && s.run ? <Results run={s.run} disabled={s.restoring} restart={e=>engine?.restart(pointer(e))} menu={()=>engine?.menu()}/> :
-      paused && showBuild && s.run ? <section className="run-panel"><div className="run-sheet"><h2>Build atual</h2><BuildList run={s.run}/><button className="secondary run-action" onClick={()=>setShowBuild(false)}>Voltar à pausa</button></div></section> : playing ? (
+      ) : s.state === 'DRAFT' && s.run ? (
+        <Draft
+          run={s.run}
+          disabled={s.restoring}
+          choose={(id, e) => engine?.choose(id, pointer(e))}
+        />
+      ) : s.state === 'GAME_OVER' && s.run ? (
+        <Results
+          run={s.run}
+          disabled={s.restoring}
+          restart={(e) => engine?.restart(pointer(e))}
+          menu={() => engine?.menu()}
+        />
+      ) : paused && showBuild && s.run ? (
+        <section className="run-panel">
+          <div className="run-sheet">
+            <h2>Build atual</h2>
+            <BuildList run={s.run} />
+            <button
+              className="secondary run-action"
+              onClick={() => setShowBuild(false)}
+            >
+              Voltar à pausa
+            </button>
+          </div>
+        </section>
+      ) : playing ? (
         <Hud s={s} pause={() => engine?.pause()} />
       ) : (
         <div className={'shell' + (paused ? ' paused' : ' menu-home')}>
@@ -182,7 +206,11 @@ function App() {
                   <MenuButton icon="sliders" onClick={() => setSettings(true)}>
                     Configurações
                   </MenuButton>
-                  {s.run && <MenuButton icon="keys" onClick={()=>setShowBuild(true)}>Build atual</MenuButton>}
+                  {s.run && (
+                    <MenuButton icon="keys" onClick={() => setShowBuild(true)}>
+                      Build atual
+                    </MenuButton>
+                  )}
                   <MenuButton icon="back" onClick={() => engine?.menu()}>
                     Menu principal
                   </MenuButton>
@@ -205,16 +233,33 @@ function App() {
                   <button
                     className="primary menu-button"
                     disabled={s.state !== 'MENU' || s.restoring}
-                    onClick={(e) => engine?.play(pointer(e),'survival',seed)}
+                    onClick={(e) => engine?.play(pointer(e), 'survival', seed)}
                   >
                     <Icon name="play" size={23} />
                     <span>
-                      {s.state === 'INITIALIZING' ? 'Carregando' : 'Sobrevivência'}
+                      {s.state === 'INITIALIZING'
+                        ? 'Carregando'
+                        : 'Sobrevivência'}
                     </span>
                     <Icon name="arrow" size={22} />
                   </button>
-                  <MenuButton icon="play" disabled={s.state!=='MENU'||s.restoring} onClick={e=>engine?.play(pointer(e),'training')}>Treinamento</MenuButton>
-                  <label className="seed-field">Seed <input aria-label="Seed da run" maxLength={80} placeholder="Aleatória" value={seed} onChange={e=>setSeed(e.target.value)}/></label>
+                  <MenuButton
+                    icon="play"
+                    disabled={s.state !== 'MENU' || s.restoring}
+                    onClick={(e) => engine?.play(pointer(e), 'training')}
+                  >
+                    Treinamento
+                  </MenuButton>
+                  <label className="seed-field">
+                    Seed{' '}
+                    <input
+                      aria-label="Seed da run"
+                      maxLength={80}
+                      placeholder="Aleatória"
+                      value={seed}
+                      onChange={(e) => setSeed(e.target.value)}
+                    />
+                  </label>
                   <MenuButton icon="sliders" onClick={() => setSettings(true)}>
                     Configurações
                   </MenuButton>

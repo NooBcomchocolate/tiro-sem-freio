@@ -1,4 +1,4 @@
-import {RunHud} from './RunPanels'
+import { RunHud } from './RunPanels'
 import { CombatHud } from './CombatHud'
 import type { Snapshot } from '../core/engine/GameSnapshot'
 import { Icon } from './Icons'
@@ -18,7 +18,7 @@ export function Hud({ s, pause }: { s: Snapshot; pause: () => void }) {
         <Icon name="pause" />
       </button>
       {s.combat && <CombatHud combat={s.combat} mobile={s.mobile} />}
-      {s.run && <RunHud run={s.run} pulse={s.prefs.combatPulse}/>}
+      {s.run && <RunHud run={s.run} pulse={s.prefs.combatPulse} />}
       <div className="ability">{s.ability}</div>
       <div className="telemetry">
         <strong>{s.speed.toFixed(1)}</strong>

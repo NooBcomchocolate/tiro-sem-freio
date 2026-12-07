@@ -14,7 +14,7 @@ import { JumpPads } from '../world/JumpPads'
 import type { Arena } from '../world/arenas/contracts'
 import { EventBus } from './events'
 export class Session {
-  run?:SurvivalRun
+  run?: SurvivalRun
   readonly physics: CapsuleWorld
   readonly combat: CombatSystem
   readonly targets: TrainingTargets
@@ -30,43 +30,67 @@ export class Session {
     private tuning: MovementTuning = { ...gameConfig.movement },
     weapon = copySniper(),
     private modifiers: readonly WeaponModifier[] = [],
-    readonly seed?:string,
+    readonly seed?: string,
   ) {
     this.physics = new CapsuleWorld(arena)
     this.targets = new TrainingTargets(
       this.physics.world,
       this.hitboxes,
-      seed===undefined ? arena.targets ?? [] : [],
+      seed === undefined ? (arena.targets ?? []) : [],
       events,
     )
-    if(seed!==undefined)this.run=new SurvivalRun(seed,this.physics,arena,this.hitboxes,this.tuning,events)
+    if (seed !== undefined)
+      this.run = new SurvivalRun(
+        seed,
+        this.physics,
+        arena,
+        this.hitboxes,
+        this.tuning,
+        events,
+      )
     this.combat = new CombatSystem(
       this.physics,
       this.hitboxes,
       events,
       weapon,
-      this.run?[...modifiers,this.run.effects]:modifiers,
+      this.run ? [...modifiers, this.run.effects] : modifiers,
     )
     this.previous = { ...this.physics.feet }
     this.pads = new JumpPads(arena.pads)
-    this.player = new PlayerMovementController(this.run?.tuning??tuning, events)
-    this.run?.bind(()=>this.player,this.combat.weapon)
+    this.player = new PlayerMovementController(
+      this.run?.tuning ?? tuning,
+      events,
+    )
+    this.run?.bind(() => this.player, this.combat.weapon)
   }
   reset() {
-    if(this.seed!==undefined){
+    if (this.seed !== undefined) {
       this.run?.dispose()
-      this.run=new SurvivalRun(this.seed,this.physics,this.arena,this.hitboxes,this.tuning,this.events)
-      this.run.bind(()=>this.player,this.combat.weapon)
-      this.combat.weapon.setModifiers([...this.modifiers,this.run.effects])
+      this.run = new SurvivalRun(
+        this.seed,
+        this.physics,
+        this.arena,
+        this.hitboxes,
+        this.tuning,
+        this.events,
+      )
+      this.run.bind(() => this.player, this.combat.weapon)
+      this.combat.weapon.setModifiers([...this.modifiers, this.run.effects])
     }
     this.combat.reset()
     this.targets.reset()
     this.respawnPlayer()
   }
-  private respawnPlayer(preserveResources=false) {
-    const old=this.player
-    this.player = new PlayerMovementController(this.run?.tuning??this.tuning, this.events)
-    if(preserveResources){this.player.dash.remaining.splice(0,Infinity,...old.dash.remaining);this.player.airJumps=old.airJumps}
+  private respawnPlayer(preserveResources = false) {
+    const old = this.player
+    this.player = new PlayerMovementController(
+      this.run?.tuning ?? this.tuning,
+      this.events,
+    )
+    if (preserveResources) {
+      this.player.dash.remaining.splice(0, Infinity, ...old.dash.remaining)
+      this.player.airJumps = old.airJumps
+    }
     this.pads = new JumpPads(this.arena.pads)
     this.physics.teleport(this.arena.spawn)
     this.previousEye = this.eye =
@@ -81,7 +105,7 @@ export class Session {
     pitch = 0,
     magnetism = false,
   ) {
-    if(this.run && !this.run.advance(dt))return
+    if (this.run && !this.run.advance(dt)) return
     this.combat.time += dt
     this.targets.step(this.combat.time)
     const body = this.physics,
@@ -96,13 +120,17 @@ export class Session {
     }
     m.beforeMove(input, prior, yaw, dt)
     body.posture(m.sliding || (input.crouch && prior.grounded))
-    const start=this.run?performance.now():0
+    const start = this.run ? performance.now() : 0
     body.move(m.velocity, dt)
-    if(this.run)this.run.physicsMs=performance.now()-start
+    if (this.run) this.run.physicsMs = performance.now() - start
     m.afterMove(prior, body.contacts, input)
     if (m.velocity.y > 0) body.contacts.grounded = false
     const fell = body.feet.y < gameConfig.arena.killY
-    if(fell){this.run?.fall();if(this.run?.phase==='over')return;this.respawnPlayer(!!this.run)}
+    if (fell) {
+      this.run?.fall()
+      if (this.run?.phase === 'over') return
+      this.respawnPlayer(!!this.run)
+    }
     this.previousEye = this.eye
     const height = body.height - gameConfig.camera.eyeMargin
     this.eye +=
@@ -120,20 +148,21 @@ export class Session {
       input.aim ?? false,
       !fell && (input.reload ?? false),
     )
-    if (!fell && input.fire) this.combat.fire(
-      {
-        speed: horizontal(body.resolvedVelocity),
-        airborne: !body.contacts.grounded,
-        dash: m.dash.active > 0,
-        slide: m.sliding,
-      },
-      {
-        origin: vec(body.feet.x, body.feet.y + this.eye, body.feet.z),
-        direction: cameraDirection(yaw, pitch),
-      },
-      magnetism,
-    )
-    this.run?.tick(dt,this.player)
+    if (!fell && input.fire)
+      this.combat.fire(
+        {
+          speed: horizontal(body.resolvedVelocity),
+          airborne: !body.contacts.grounded,
+          dash: m.dash.active > 0,
+          slide: m.sliding,
+        },
+        {
+          origin: vec(body.feet.x, body.feet.y + this.eye, body.feet.z),
+          direction: cameraDirection(yaw, pitch),
+        },
+        magnetism,
+      )
+    this.run?.tick(dt, this.player)
   }
   dispose() {
     this.run?.dispose()
