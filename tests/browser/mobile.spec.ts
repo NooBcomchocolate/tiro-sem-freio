@@ -66,12 +66,12 @@ async function open(
   )
   await page.goto('/')
   await expect(
-    page.getByRole('button', { name: 'Jogar', exact: true }),
+    page.getByRole('button', { name: 'Treinamento', exact: true }),
   ).toBeEnabled()
 }
 
 async function start(page: Page) {
-  await page.getByRole('button', { name: 'Jogar', exact: true }).tap()
+  await page.getByRole('button', { name: 'Treinamento', exact: true }).tap()
   await expect(page.getByRole('button', { name: 'Pausar jogo' })).toBeVisible()
   expect(
     await page.evaluate(() => Reflect.get(window, 'lockRequested')),
@@ -546,7 +546,7 @@ test('mobile gira a viewport, pausa e retoma sem aplicar toques antigos', async 
   page,
 }) => {
   await open(page, { width: 390, height: 844, debug: true })
-  await page.getByRole('button', { name: 'Jogar', exact: true }).tap()
+  await page.getByRole('button', { name: 'Treinamento', exact: true }).tap()
   await expect(
     page.getByRole('heading', { name: 'GIRE O CELULAR' }),
   ).toBeVisible()
@@ -664,7 +664,7 @@ test('mobile deixa um dispositivo híbrido trocar mouse por touch durante a part
   page,
 }) => {
   await open(page, { debug: true })
-  await page.getByRole('button', { name: 'Jogar', exact: true }).click()
+  await page.getByRole('button', { name: 'Treinamento', exact: true }).click()
   await expect(page.getByRole('button', { name: 'Pausar jogo' })).toBeVisible()
   expect(await page.evaluate(() => Reflect.get(window, 'lockRequested'))).toBe(
     true,

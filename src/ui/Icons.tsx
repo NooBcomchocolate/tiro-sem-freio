@@ -95,7 +95,7 @@ export function Brand() {
       </svg>
       <b>TSF</b>
       <i />
-      <span>SANDBOX FPS</span>
+      <span>FPS ROGUELIKE</span>
     </div>
   )
 }
