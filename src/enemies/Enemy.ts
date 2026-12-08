@@ -10,6 +10,7 @@ import type { TargetHitbox } from '../combat/hitDetection/contracts'
 import { vec, type Vec3 } from '../shared/math'
 import { archetypes, hostileTuning as t, type Spawn } from './catalog'
 import { above } from './Navigation'
+import { meleeBodies } from './meleeBodies'
 
 export type Intent = 'chase' | 'retreat' | 'hold'
 export type Attack = string
@@ -23,6 +24,7 @@ export class Enemy implements DamageReceiver {
   readonly hull: R.Collider
   readonly body: R.Collider
   private head: R.Collider
+  private parts?: ReturnType<typeof meleeBodies>
   private extra: { collider: R.Collider; position: () => Vec3 }[]
   readonly previous: Vec3
   facing = vec(0, 0, -1)
@@ -41,6 +43,11 @@ export class Enemy implements DamageReceiver {
   buffUntil = 0
   flashUntil = 0
   attacks = 0
+  nextAttack = 0
+  odometer = 0
+  landed = false
+  nextStepSound=0
+  travelLeft = Infinity
   readonly defense: DamageModifier[] = []
   constructor(
     readonly id: string,
@@ -81,18 +88,28 @@ export class Enemy implements DamageReceiver {
         this.radius,
       ).setSensor(true),
     )
+    this.parts = meleeBodies(this)
     this.body = register(
-      R.ColliderDesc.cylinder(this.height * 0.36, this.radius),
+      this.parts?.[0].collider ??
+        R.ColliderDesc.cylinder(this.height * 0.36, this.radius),
       { kind: 'body' },
     )
-    this.head = register(R.ColliderDesc.ball(this.height * 0.15), {
-      kind: 'head',
-    })
+    this.head = register(
+      this.parts?.[1].collider ?? R.ColliderDesc.ball(this.height * 0.15),
+      {
+        kind: 'head',
+      },
+    )
     this.extra = (d.extraRegions?.(this) ?? []).map((r) => ({
       collider: register(r.shape, r.region),
       position: r.position,
     }))
     this.defense.push(...(d.defense?.(this) ?? []))
+    for (const piece of this.parts?.slice(2) ?? [])
+      this.extra.push({
+        collider: register(piece.collider, { kind: 'body' }),
+        position: piece.position,
+      })
     this.think = (life % 9) / 60
     this.sync()
   }
@@ -101,8 +118,24 @@ export class Enemy implements DamageReceiver {
   }
   sync() {
     this.hull.setTranslation(this.center)
-    this.body.setTranslation(above(this.position, this.height * 0.36))
-    this.head.setTranslation(above(this.position, this.height * 0.86))
+    this.body.setTranslation(
+      this.parts?.[0].position() ?? above(this.position, this.height * 0.36),
+    )
+    this.head.setTranslation(
+      this.parts?.[1].position() ?? above(this.position, this.height * 0.86),
+    )
+    if (this.parts) {
+      const halfYaw = Math.atan2(this.facing.x, this.facing.z) / 2
+      const rotation = {
+        x: 0,
+        y: Math.sin(halfYaw),
+        z: 0,
+        w: Math.cos(halfYaw),
+      }
+      this.body.setRotation(rotation)
+      this.head.setRotation(rotation)
+      for (const r of this.extra) r.collider.setRotation(rotation)
+    }
     for (const region of this.extra)
       region.collider.setTranslation(region.position())
   }

@@ -28,6 +28,7 @@ export class HordeView {
   private color = new T.Color()
   private origin = new T.Vector3()
   private yaw = 0
+  private debugMelees = false
   constructor(private scene: T.Scene) {}
   private part(
     shape: Shape,
@@ -90,6 +91,54 @@ export class HordeView {
       old.z + (p.z - old.z) * alpha,
     )
     this.yaw = Math.atan2(e.facing.x, e.facing.z)
+    if (this.debugMelees && e.definition.interval !== undefined) {
+      const reach = e.definition.range
+      this.part('ring', 0x80cfff, 0, 0.08, 0, 2 * reach, 1, 2 * reach)
+      if (e.phase === 'attack') {
+        if (Number.isFinite(e.travelLeft)) {
+          const travel = Math.hypot(p.x - old.x, p.z - old.z),
+            width = e.attack === 'tambor' ? e.radius * 0.86 : 0.104
+          const reach =
+            e.radius +
+            (e.attack === 'estocada' ? 0.48 : e.attack === 'tambor' ? 0 : 0.44)
+          this.part(
+            'plate',
+            0xff5332,
+            0,
+            h * 0.5,
+            (reach - travel) / 2,
+            width * 2,
+            0.04,
+            travel + reach,
+          )
+        } else if (e.attack !== 'pouso') {
+          const angle = ((e.attack === 'corte' ? 50 : 55) * Math.PI) / 180
+          for (let i = -8; i <= 8; i++)
+            this.part(
+              'core',
+              0xff5332,
+              Math.sin((angle * i) / 8) * reach,
+              h * 0.5,
+              Math.cos((angle * i) / 8) * reach,
+              0.055,
+              0.055,
+              0.055,
+            )
+        }
+      }
+    }
+    if (
+      (e.phase === 'attack' ||
+        (e.phase === 'recover' &&
+          e.landed &&
+          e.timer > e.definition.recovery - 0.2)) &&
+      e.attack === 'pouso'
+    ) {
+      const position = this.origin.clone()
+      this.origin.copy(e.aimPoint)
+      this.part('ring', 0xf28c28, 0, 0.045, 0, 1.87, 1, 1.87)
+      this.origin.copy(position)
+    }
     const warning = e.phase === 'windup',
       flash = e.flashUntil > now
     const c = flash ? 0xfff1bc : e.definition.color,
@@ -195,7 +244,9 @@ export class HordeView {
     now: number,
     alpha: number,
     camera?: T.Camera,
+    debug = false,
   ) {
+    this.debugMelees = debug
     if (camera) {
       camera.updateMatrixWorld()
       this.frustum.setFromProjectionMatrix(

@@ -1,5 +1,4 @@
 import * as T from 'three'
-import { QueryFilterFlags } from '@dimforge/rapier3d-compat'
 import { gameConfig, type Quality } from '../config/game'
 import type { Arena } from '../world/arenas/contracts'
 import type { CapsuleWorld } from '../physics/CapsuleWorld'
@@ -138,7 +137,7 @@ export class ArenaRenderer {
       this.normals.renderOrder = 9
       this.scene.add(this.debugLines, this.normals)
     }
-    const buffers = physics.world.debugRender(QueryFilterFlags.EXCLUDE_SENSORS)
+    const buffers = physics.world.debugRender()
     const lines = this.debugLines,
       normal = this.normals!
     lines.visible = normal.visible = true

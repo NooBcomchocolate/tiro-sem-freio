@@ -19,8 +19,10 @@ import {
   scenery,
 } from './Navigation'
 import { Projectiles } from './Projectiles'
+import { turn } from './melees'
 
 export class Horde {
+  attackSound?: (enemy: Enemy, cue?:string) => void
   readonly entities = new Map<string, Enemy>()
   readonly nav: NavigationField
   private spawnNodes: readonly Vec3[]
@@ -31,7 +33,7 @@ export class Horde {
   private floor = new R.Ray(vec(), vec(0, -1, 0))
   private ball = new R.Ball(1)
   constructor(
-    private physics: CapsuleWorld,
+    readonly physics: CapsuleWorld,
     private arena: Arena,
     private boxes: Map<number, TargetHitbox>,
     private random: Random,
@@ -143,11 +145,31 @@ export class Horde {
           distance(at, a.center) - distance(at, b.center) || a.life - b.life,
       )
   }
-  private steer(e: Enemy, player: Vec3, dist: number, visible: boolean) {
-    const decision = decide(e, dist, visible)
+  private steer(
+    e: Enemy,
+    player: Vec3,
+    dist: number,
+    visible: boolean,
+    now: number,
+  ) {
+    const decision = e.detour && e.spec.kind==='saltador' && now<e.nextAttack?{intent:'chase' as const,attack:undefined}:decide(e, dist, visible)
     e.intent = decision.intent
     const target = this.nav.waypoint(e.position, player, e.detour)
-    const direct = visible && dist < t.directRange && !e.detour
+    const clearBody =
+      e.definition.interval === undefined ||
+      !visible ||
+      dist > 5 ||
+      !this.physics.world.castShape(
+        above(e.center, 0.04),
+        rotation,
+        unitXZ(player.x - e.position.x, player.z - e.position.z),
+        e.hull.shape,
+        0,
+        dist,
+        true,
+        scenery,
+      )
+    const direct = visible && clearBody && dist < t.directRange && !e.detour
     const aim =
       e.intent === 'retreat' && !e.detour
         ? this.nav.retreat(e.position, player)
@@ -155,7 +177,22 @@ export class Horde {
           ? player
           : target
     const d = unitXZ(aim.x - e.position.x, aim.z - e.position.z)
-    if (e.intent === 'hold') {
+    const melee = e.definition.interval !== undefined
+    if (e.spec.kind === 'duelista' && visible && e.intent !== 'retreat') {
+      const side = (e.life + e.detour) % 2 ? 1 : -1
+      const x = d.x
+      d.x += d.z * side * 0.7
+      d.z -= x * side * 0.7
+    }
+    if (
+      e.intent === 'hold' &&
+      e.spec.kind === 'duelista' &&
+      now < e.nextAttack
+    ) {
+      const side = (e.life + e.detour) % 2 ? 1 : -1
+      d.x = e.facing.z * side
+      d.z = -e.facing.x * side
+    } else if (e.intent === 'hold') {
       d.x = 0
       d.z = 0
     }
@@ -171,13 +208,43 @@ export class Horde {
       }
     }
     e.steering = unitXZ(d.x, d.z)
-    if (e.phase === 'move' && decision.attack) {
+    const line = decision.attack === 'tambor' || decision.attack === 'lanca'
+    const reserved =
+      line &&
+      [...this.entities.values()].some(
+        (o) =>
+          o !== e &&
+          (o.phase === 'attack' || o.phase === 'windup') &&
+          (o.attack === 'tambor' || o.attack === 'lanca') &&
+          o.facing.x * e.facing.x + o.facing.z * e.facing.z > 0.85 &&
+          Math.abs(
+            (e.position.x - o.position.x) * o.facing.z -
+              (e.position.z - o.position.z) * o.facing.x,
+          ) <
+            o.radius + e.radius,
+      )
+    const angle =
+      melee && e.phase === 'move'
+        ? turn(
+            e,
+            player,
+            (e.spec.kind === 'investidor' ? 2.6 : 7) * t.decisionInterval,
+          )
+        : 0
+    if (
+      e.phase === 'move' &&
+      decision.attack &&
+      now >= e.nextAttack &&
+      !reserved &&
+      (!line || clearBody) &&
+      angle <= (decision.attack === 'lanca' ? Math.PI / 9 : Math.PI / 3)
+    ) {
       e.aimPoint = above(player, this.physics.height * 0.5)
       e.attack = decision.attack
       e.phase = 'windup'
       e.timer = e.definition.windup
       e.facing = unitXZ(player.x - e.position.x, player.z - e.position.z)
-    } else if (e.phase === 'move')
+    } else if (e.phase === 'move' && !melee)
       e.facing = unitXZ(player.x - e.position.x, player.z - e.position.z)
   }
   private attack(e: Enemy, to: Vec3, now: number, hurt: (n: number) => void) {
@@ -190,6 +257,8 @@ export class Horde {
     e.attackStep =
       handler({ enemy: e, horde: this, target: to, damage, now, hurt }) ??
       undefined
+    if (e.definition.interval !== undefined && e.attack !== 'pouso')
+      this.attackSound?.(e)
   }
   private move(e: Enemy, dt: number, now: number) {
     const airborne = e.phase === 'attack'
@@ -197,11 +266,37 @@ export class Horde {
       e.phase === 'move' || (e.phase === 'recover' && e.intent === 'retreat')
     const speed = walking ? e.speed : 0
     if (!airborne) {
-      e.velocity.x = e.steering.x * speed
-      e.velocity.z = e.steering.z * speed
+      const factor =
+        e.definition.interval !== undefined && walking
+          ? Math.min(1, dt * 10)
+          : 1
+      e.velocity.x += (e.steering.x * speed - e.velocity.x) * factor
+      e.velocity.z += (e.steering.z * speed - e.velocity.z) * factor
     }
     e.velocity.y = Math.max(-t.fallLimit, e.velocity.y - t.gravity * dt)
     const delta = vec(e.velocity.x * dt, e.velocity.y * dt, e.velocity.z * dt)
+    if (airborne && Number.isFinite(e.travelLeft)) {
+      const scale = Math.min(
+        1,
+        e.travelLeft / (Math.hypot(delta.x, delta.z) || 1),
+      )
+      delta.x *= scale
+      delta.z *= scale
+      const obstruction = this.physics.world.castShape(
+        above(e.center, 0.03),
+        rotation,
+        vec(delta.x, 0, delta.z),
+        e.hull.shape,
+        0.01,
+        1,
+        true,
+        scenery,
+      )
+      if (obstruction) {
+        delta.x *= obstruction.time_of_impact
+        delta.z *= obstruction.time_of_impact
+      }
+    }
     const p = e.position
     this.floor.origin = vec(p.x + delta.x, p.y + 0.5, p.z + delta.z)
     if (
@@ -215,10 +310,17 @@ export class Horde {
     p.x += moved.x
     p.y += moved.y
     p.z += moved.z
+    e.odometer += Math.hypot(moved.x, moved.z)
+    if(e.definition.interval!==undefined && walking && e.odometer>=e.nextStepSound && distance(e.center,this.physics.feet)<8){
+      this.attackSound?.(e,'passo-'+e.spec.kind)
+      e.nextStepSound=e.odometer+e.speed*.46
+    }
     if (this.motor.computedGrounded() && e.velocity.y < 0) e.velocity.y = 0
     if (
       walking &&
       speed &&
+      (e.definition.interval === undefined ||
+        Math.hypot(e.steering.x, e.steering.z) > 0.1) &&
       Math.hypot(moved.x, moved.z) < speed * dt * t.stuckRatio
     )
       e.stuck += dt
@@ -231,7 +333,7 @@ export class Horde {
     } else if (e.detour && now >= e.detourUntil && !e.stuck) e.detour = 0
     e.sync()
   }
-  step(dt: number, now: number, hurt: (n: number) => void) {
+  step(dt: number, now: number, hurt: (n: number) => void, alive = () => true) {
     const player = this.physics.feet,
       to = above(player, this.physics.height * 0.5)
     if ((this.fieldTimer -= dt) <= 0) {
@@ -239,22 +341,34 @@ export class Horde {
       this.fieldTimer = t.decisionInterval
     }
     for (const e of this.entities.values()) {
+      if (!alive()) break
+      if (e.health <= 0) {
+        this.remove(e.id)
+        continue
+      }
       Object.assign(e.previous, e.position)
       e.timer -= dt
       if (e.phase === 'spawn' && e.timer > 0) continue
       if ((e.phase === 'spawn' || e.phase === 'recover') && e.timer <= 0) {
+        if (e.phase === 'recover')
+          e.nextAttack = now + (e.definition.interval ?? 0)
         e.phase = 'move'
         e.think = 0
       }
-      if (e.phase === 'windup' && e.timer <= 0) this.attack(e, to, now, hurt)
+      if (e.phase === 'windup' && e.attack === 'tambor' && e.timer > 0.18)
+        turn(e, player, 2.6 * dt)
       if (
         (e.phase === 'move' || e.phase === 'recover') &&
         (e.think -= dt) <= 0
       ) {
-        const dist = distance(e.center, to)
-        this.steer(e, player, dist, this.nav.visible(e.center, to))
+        const dist =
+          e.definition.interval === undefined
+            ? distance(e.center, to)
+            : Math.hypot(e.position.x - player.x, e.position.z - player.z)
+        this.steer(e, player, dist, this.nav.visible(e.center, to), now)
         e.think = t.decisionInterval + (e.life % 5) * t.decisionOffset
       }
+      if (e.phase === 'windup' && e.timer <= 0) this.attack(e, to, now, hurt)
       this.move(e, dt, now)
       if (e.phase === 'attack') {
         const finish = e.attackStep?.(
@@ -270,12 +384,13 @@ export class Horde {
         )
         if (finish || e.timer <= 0) {
           e.attackStep = undefined
+          e.travelLeft = Infinity
           e.phase = 'recover'
           e.timer = e.definition.recovery
         }
       }
     }
-    this.bolts.step(dt, hurt)
+    if (alive()) this.bolts.step(dt, hurt)
   }
   dispose() {
     for (const e of this.entities.values()) e.dispose()

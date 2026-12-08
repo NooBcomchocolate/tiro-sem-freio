@@ -59,6 +59,82 @@ function setup(obstacles: Block[] = [], spawn = vec(0, 0.04, 0)) {
     },
   }
 }
+it.each([
+  ['perseguidor', 1.2, [8]],
+  ['investidor', 3, [17]],
+  ['saltador', 2.4, [14]],
+  ['avancador', 1.6, [12]],
+  ['duelista', 1.25, [7, 7, 13]],
+] as const)(
+  '%s aplica exatamente os eventos do primeiro ataque',
+  (kind, z, expected) => {
+    const a = setup(),
+      e = a.enemy(kind, 0, z)
+    for (let i = 0; i < 240; i++) {
+      a.step()
+      if (e.phase === 'recover') break
+    }
+    expect(e.phase).toBe('recover')
+    expect(a.damage).toBe(expected.reduce<number>((n, v) => n + v, 0))
+    expect(a.hits).toHaveLength(expected.length)
+  },
+)
+it.each(['perseguidor', 'investidor', 'saltador', 'duelista'])(
+  '%s cancela o ataque ao morrer',
+  (kind) => {
+    const a = setup(),
+      e = a.enemy(kind, 0, kind === 'investidor' ? 3 : 1.2)
+    for (let i = 0; i < 150 && e.phase !== 'windup'; i++) a.step()
+    expect(e.phase).toBe('windup')
+    a.horde.remove(e.id)
+    a.step(120)
+    expect(a.damage).toBe(0)
+  },
+)
+it.each(['perseguidor', 'investidor', 'saltador', 'duelista'])(
+  '%s permite escapar após travar o golpe',
+  (kind) => {
+    const a = setup(),
+      e = a.enemy(kind, 0, kind === 'investidor' ? 3 : 1.2)
+    const atLock = () =>
+      kind === 'saltador'
+        ? e.phase === 'attack'
+        : e.phase === 'windup' && (kind !== 'investidor' || e.timer < 0.18)
+    for (let i = 0; i < 160 && !atLock(); i++) a.step()
+    expect(atLock()).toBe(true)
+    a.physics.teleport(vec(5, 0.04, 0))
+    for (let i = 0; i < 120 && e.phase !== 'recover'; i++) a.step()
+    expect(a.damage).toBe(0)
+  },
+)
+it.each(['investidor', 'avancador', 'saltador', 'duelista', 'perseguidor'])(
+  '%s respeita divisória sólida',
+  (kind) => {
+    const a = setup([block('parede', 0, 2, 0.75, 48, 4, 0.18)])
+    a.enemy(kind, 0, 1.5)
+    a.step(120)
+    expect(a.damage).toBe(0)
+  },
+)
+it('duas investidas na mesma faixa aguardam a liberação do corredor', () => {
+  const a = setup(),
+    first = a.enemy('investidor', 0, 2.5),
+    second = a.enemy('investidor', 0, 3.8)
+  for (let i = 0; i < 58; i++) a.step()
+  expect(first.phase).toBe('windup')
+  expect(second.phase).toBe('move')
+})
+it('a lança do Avançador não corrige a direção após o disparo', () => {
+  const a = setup(),
+    e = a.enemy('avancador', 0, 2.2)
+  for (let i = 0; i < 150 && e.phase !== 'attack'; i++) a.step()
+  expect(e.phase).toBe('attack')
+  const direction = { ...e.facing }
+  a.physics.teleport(vec(1.5, 0.04, 0))
+  a.step(3)
+  expect(e.facing).toEqual(direction)
+  expect(a.damage).toBe(0)
+})
 it('Rusher sinaliza antes do contato, respeita recuperação e contorna parede sólida', () => {
   const a = setup([block('divisória', 0, 2, 4, 8, 4, 1)])
   const e = a.enemy('rusher', 0, 9)

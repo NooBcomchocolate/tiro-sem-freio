@@ -26,6 +26,7 @@ export class WaveDirector {
     private random: Random,
     private tuning = waveTuning,
     private roster = archetypes,
+    private showcase = false,
   ) {}
   get pending() {
     return this.queue.length - this.cursor
@@ -58,6 +59,15 @@ export class WaveDirector {
     this.queue = []
     this.cursor = 0
     this.timer = 0
+    if (this.showcase && this.wave === 1) {
+      for (const kind of available) {
+        const cost = this.roster[kind].cost
+        if (cost <= remaining) {
+          this.queue.push({ kind, rank: 'normal' })
+          remaining -= cost
+        }
+      }
+    }
     const boss = available.find((k) => this.roster[k].boss)
     const elites = available.filter(
       (k) => this.roster[k].cost + t.eliteExtra <= remaining,

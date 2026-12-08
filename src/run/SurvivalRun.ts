@@ -57,11 +57,25 @@ export class SurvivalRun {
     this.build = new Build({ ...content.cards }, { ...content.rarities })
     this.health = new Health(this.build)
     const enemies = { ...content.enemies }
+    const selection = seed.match(
+      /^melee:(todos|perseguidor|investidor|saltador|avancador|duelista)$/,
+    )?.[1]
+    if (selection) {
+      for (const [kind, definition] of Object.entries(enemies)) {
+        if (
+          definition.interval === undefined ||
+          (selection !== 'todos' && kind !== selection)
+        )
+          delete enemies[kind]
+        else enemies[kind] = { ...definition, wave: 1, cost: 1 }
+      }
+    }
     this.tuning = this.build.movement(base)
     this.director = new WaveDirector(
       new Random(seed, 'ondas'),
       this.waves,
       enemies,
+      selection === 'todos',
     )
     this.cardRandom = new Random(seed, 'cartas')
     this.horde = new Horde(
@@ -73,6 +87,11 @@ export class SurvivalRun {
       this.waves.spawnDistance,
     )
     this.effects = new CombatUpgrades(this.build, new DamageResolver(events))
+    this.horde.attackSound = (e,cue) =>
+      this.events.emit('MELEE_SOUND', {
+        attack: cue??e.attack,
+        id: e.id + '-' + e.attacks,
+      })
     this.director.next()
   }
   bind(player: () => PlayerMovementController, weapon: WeaponController) {
@@ -172,8 +191,11 @@ export class SurvivalRun {
       horizontal(this.physics.resolvedVelocity),
       player.sliding,
     )
-    this.horde.step(dt, this.elapsed, (n) =>
-      this.hurt(n, player.dash.active > 0),
+    this.horde.step(
+      dt,
+      this.elapsed,
+      (n) => this.hurt(n, player.dash.active > 0),
+      () => this.health.hp > 0,
     )
     this.aiMs = performance.now() - start
     if (this.phase === 'combat' && this.director.complete) {

@@ -1,10 +1,12 @@
 import { armorRegions, frontalDefense } from './armor'
+import { melees } from './melees'
 import type { Enemy } from './Enemy'
 import { bossBehavior, behaviors, type Behavior } from './behaviors'
 import { attacks, type AttackHandler } from './attacks'
 import { models, type Model, type EnemyVisual } from './models'
 export { hostileTuning } from './tuning'
 export interface EnemyDefinition {
+  interval?: number
   hp: number
   cost: number
   wave: number
@@ -134,6 +136,7 @@ export const archetypes: Record<string, EnemyDefinition> = {
     color: 0xb07ce0,
   },
 }
+Object.assign(archetypes, melees)
 export type Kind = string
 export const kinds = Object.keys(archetypes)
 export type Rank = 'normal' | 'elite' | 'boss'

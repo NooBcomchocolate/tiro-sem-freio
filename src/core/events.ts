@@ -14,6 +14,7 @@ interface ReloadEvent extends WeaponEvent {
 }
 
 export interface GameEvents {
+  MELEE_SOUND: { attack: string; id: string }
   PLAYER_HURT: { hp: number; amount: number }
   WAVE_CLEARED: { wave: number; boss: boolean }
   RUN_ENDED: { seed: string; wave: number; kills: number; elapsed: number }

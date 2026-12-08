@@ -189,6 +189,27 @@ export class GameEngine {
       this.combatDebug = new CombatDebug(this.view.scene)
       this.off = bindCombatAudio(this.bus, this.audio)
       this.off.push(
+        this.bus.on('MELEE_SOUND', ({ attack }) => {
+          const tones: Record<string, number> = {
+            'passo-perseguidor':85,'passo-investidor':62,'passo-saltador':195,'passo-avancador':460,'passo-duelista':120,
+            tambor: 105,
+            pouso: 68,
+            lanca: 610,
+            corte: 350,
+            primeiro: 480,
+            segundo: 390,
+            estocada: 680,
+          }
+          this.audio.play({
+            from: tones[attack] ?? 260,
+            to: 55,
+            duration: 0.14,
+            volume: attack.startsWith('passo-')?.022:.09,
+            noise: attack === 'pouso' ? 190 : 970,
+          })
+        }),
+      )
+      this.off.push(
         this.bus.on('PLAYER_HURT', () =>
           this.audio.play({
             from: 120,
@@ -381,6 +402,7 @@ export class GameEngine {
       run?.elapsed ?? 0,
       alpha,
       this.view!.camera,
+      prefs.debug,
     )
     this.targetView!.draw(combat.time, alpha, prefs)
     this.combatDebug!.draw(combat.lastTrace, prefs)
@@ -505,7 +527,37 @@ export class GameEngine {
     const r = this.session!.run!,
       n = r.horde.entities.size,
       bolts = r.horde.bolts.active.size
+    const nearest = [...r.horde.entities.values()]
+      .filter((e) => e.definition.interval !== undefined)
+      .sort(
+        (a, b) =>
+          Math.hypot(
+            a.position.x - r.horde.physics.feet.x,
+            a.position.z - r.horde.physics.feet.z,
+          ) -
+          Math.hypot(
+            b.position.x - r.horde.physics.feet.x,
+            b.position.z - r.horde.physics.feet.z,
+          ),
+      )[0]
     return [
+      ...(nearest
+        ? [
+            nearest.spec.kind +
+              ' · ' +
+              nearest.phase +
+              ' · ' +
+              nearest.attack +
+              ' #' +
+              nearest.attacks,
+            'Alcance ' +
+              nearest.definition.range.toFixed(2) +
+              ' m · destino ' +
+              [nearest.aimPoint.x, nearest.aimPoint.y, nearest.aimPoint.z]
+                .map((n) => n.toFixed(1))
+                .join(' / '),
+          ]
+        : []),
       n +
         ' hostis · ' +
         bolts +
