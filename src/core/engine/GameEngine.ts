@@ -28,7 +28,7 @@ import {
 import { MobileQuality } from '../../rendering/MobileQuality'
 import { ArenaRenderer } from '../../rendering/Renderer'
 import { initPhysics } from '../../physics/CapsuleWorld'
-import { solarYard } from '../../world/arenas/solarYard'
+import { resolveArena } from '../../world/arenas/catalog'
 import { horizontal } from '../../shared/math'
 import { EventBus } from '../events'
 import { FixedClock } from '../fixedClock'
@@ -91,10 +91,12 @@ export class GameEngine {
   constructor(
     private root: HTMLElement,
     private canvas: HTMLCanvasElement,
+    readonly arena = resolveArena(),
   ) {
     this.viewport = new TouchViewport(root)
     this.snapshot = {
       ...initialSnapshot,
+      arenaName: this.arena.name,
       prefs: readPreferences(),
       mobilePrefs: readMobilePreferences(),
       touchAvailable: this.viewport.available,
@@ -163,14 +165,14 @@ export class GameEngine {
       await initPhysics()
       if (this.dead) return
       this.session = new Session(
-        solarYard,
+        this.arena,
         this.bus,
         this.tuning,
         this.weaponTuning,
       )
       this.view = new ArenaRenderer(
         this.canvas,
-        solarYard,
+        this.arena,
         this.viewport.preferred,
       )
       this.weaponView = new ViewWeapon(this.view.viewmodel)
@@ -374,7 +376,12 @@ export class GameEngine {
         this.effectsQuality,
       )
     const run = this.session!.run
-    this.hordeView!.draw(run?.horde, run?.elapsed ?? 0, alpha)
+    this.hordeView!.draw(
+      run?.horde,
+      run?.elapsed ?? 0,
+      alpha,
+      this.view!.camera,
+    )
     this.targetView!.draw(combat.time, alpha, prefs)
     this.combatDebug!.draw(combat.lastTrace, prefs)
   }
@@ -520,7 +527,7 @@ export class GameEngine {
     this.hordeView!.dispose()
     this.hordeView = new HordeView(this.view!.scene)
     this.session = new Session(
-      solarYard,
+      this.arena,
       this.bus,
       this.tuning,
       this.weaponTuning,

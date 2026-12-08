@@ -1,5 +1,43 @@
-export const archetypes = {
+import { armorRegions, frontalDefense } from './armor'
+import type { Enemy } from './Enemy'
+import { bossBehavior, behaviors, type Behavior } from './behaviors'
+import { attacks, type AttackHandler } from './attacks'
+import { models, type Model, type EnemyVisual } from './models'
+export { hostileTuning } from './tuning'
+export interface EnemyDefinition {
+  hp: number
+  cost: number
+  wave: number
+  speed: number
+  range: number
+  windup: number
+  recovery: number
+  damage: number
+  radius: number
+  height: number
+  color: number
+  bossBehavior?: Behavior
+  decide: Behavior
+  attacks: Record<string, AttackHandler>
+  visualRadiusScale?: number
+  model?: Model
+  createVisual?: (enemy: Enemy) => EnemyVisual
+  standardLegs?: boolean
+  extraRegions?: typeof armorRegions
+  defense?: typeof frontalDefense
+  bossName?: string
+  boss?: boolean
+  event?: string
+}
+export const archetypes: Record<string, EnemyDefinition> = {
   rusher: {
+    bossBehavior,
+    decide: behaviors.rusher,
+    visualRadiusScale: 4,
+    model: models.rusher,
+    attacks,
+    event: 'Invasão de Rushers',
+    standardLegs: true,
     hp: 100,
     cost: 1,
     wave: 1,
@@ -13,6 +51,12 @@ export const archetypes = {
     color: 0xdc4937,
   },
   leaper: {
+    bossBehavior,
+    decide: behaviors.leaper,
+    visualRadiusScale: 4,
+    model: models.leaper,
+    attacks,
+    event: 'Incursão de Leapers',
     hp: 150,
     cost: 2,
     wave: 3,
@@ -26,6 +70,13 @@ export const archetypes = {
     color: 0xf6ae31,
   },
   shooter: {
+    bossBehavior,
+    decide: behaviors.shooter,
+    visualRadiusScale: 4,
+    model: models.shooter,
+    attacks,
+    event: 'Cerco de Shooters',
+    standardLegs: true,
     hp: 100,
     cost: 3,
     wave: 5,
@@ -39,6 +90,17 @@ export const archetypes = {
     color: 0x369cdc,
   },
   tank: {
+    bossBehavior,
+    decide: behaviors.tank,
+    visualRadiusScale: 4,
+    model: models.tank,
+    attacks,
+    event: 'Formação blindada',
+    standardLegs: true,
+    extraRegions: armorRegions,
+    defense: frontalDefense,
+    bossName: 'Bastião',
+    boss: true,
     hp: 600,
     cost: 5,
     wave: 7,
@@ -52,6 +114,13 @@ export const archetypes = {
     color: 0x8b929b,
   },
   support: {
+    bossBehavior,
+    decide: behaviors.support,
+    visualRadiusScale: 4,
+    model: models.support,
+    attacks,
+    event: 'Rede de Supports',
+    standardLegs: true,
     hp: 200,
     cost: 4,
     wave: 9,
@@ -65,37 +134,10 @@ export const archetypes = {
     color: 0xb07ce0,
   },
 }
-export type Kind = keyof typeof archetypes
-export const kinds = Object.keys(archetypes) as Kind[]
+export type Kind = string
+export const kinds = Object.keys(archetypes)
 export type Rank = 'normal' | 'elite' | 'boss'
 export interface Spawn {
   kind: Kind
   rank: Rank
-}
-export const hostileTuning = {
-  eliteHealth: 1.65,
-  elitePower: 1.25,
-  bossHealth: 2.4,
-  bossPower: 1.1,
-  healthGrowth: 0.025,
-  powerGrowth: 0.08,
-  speedGrowth: 0.04,
-  spawnWarning: 0.8,
-  auraRadius: 9,
-  auraPower: 1.3,
-  auraDuration: 2.5,
-  armorFactor: 0.4,
-  weakFactor: 2.5,
-  boltSpeed: 11,
-  boltLife: 4,
-  bossRange: 26,
-  bossFans: [
-    [-0.29, 0, 0.29],
-    [-0.4, -0.2, 0, 0.2, 0.4],
-  ],
-  bossFanUpgradeWave: 20,
-  leapTime: 0.82,
-  gravity: 24,
-  decisionInterval: 0.2,
-  separation: 1.4,
 }

@@ -1,27 +1,20 @@
-import { archetypes, kinds, type Kind, type Spawn } from '../enemies/catalog'
+import {
+  archetypes,
+  type EnemyDefinition,
+  type Spawn,
+} from '../enemies/catalog'
 import { Random } from '../run/Random'
 
-export const waveTuning = {
-  initial: 10,
-  increment: 5,
-  eliteEvery: 5,
-  eliteExtra: 2,
-  bossEvery: 10,
-  bossCost: 12,
-  eventChance: 0.35,
-  eventWeight: 4,
-  spawnInterval: 0.56,
-  prepare: 1.25,
-  spawnDistance: 10,
+import { waveTuning } from './tuning'
+export { waveTuning } from './tuning'
+function eventsFor(roster: Record<string, EnemyDefinition>) {
+  return Object.entries(roster).flatMap(([favored, def]) =>
+    def.event ? [{ name: def.event, favored }] : [],
+  )
 }
-export const waveEvents: { name: string; favored: Kind }[] = [
-  { name: 'Invasão de Rushers', favored: 'rusher' },
-  { name: 'Incursão de Leapers', favored: 'leaper' },
-  { name: 'Cerco de Shooters', favored: 'shooter' },
-  { name: 'Formação blindada', favored: 'tank' },
-  { name: 'Rede de Supports', favored: 'support' },
-]
+export const waveEvents = eventsFor(archetypes)
 export class WaveDirector {
+  spawned = 0
   wave = 0
   budget = 0
   event = ''
@@ -32,6 +25,7 @@ export class WaveDirector {
   constructor(
     private random: Random,
     private tuning = waveTuning,
+    private roster = archetypes,
   ) {}
   get pending() {
     return this.queue.length - this.cursor
@@ -45,35 +39,46 @@ export class WaveDirector {
   next() {
     if (this.wave && !this.complete) return false
     const t = this.tuning
+    this.spawned = 0
     this.wave++
     let remaining = (this.budget = t.initial + (this.wave - 1) * t.increment)
-    const available = kinds.filter((k) => archetypes[k].wave <= this.wave)
+    const available = Object.keys(this.roster).filter(
+      (k) =>
+        this.roster[k].wave <= this.wave &&
+        Number.isSafeInteger(this.roster[k].cost) &&
+        this.roster[k].cost > 0,
+    )
     const special =
       this.random.next() < t.eventChance
         ? this.random.pick(
-            waveEvents.filter((e) => available.includes(e.favored)),
+            eventsFor(this.roster).filter((e) => available.includes(e.favored)),
           )
         : undefined
     this.event = special?.name ?? ''
     this.queue = []
     this.cursor = 0
     this.timer = 0
-    if (this.wave % t.bossEvery === 0) {
-      this.queue.push({ kind: 'tank', rank: 'boss' })
+    const boss = available.find((k) => this.roster[k].boss)
+    const elites = available.filter(
+      (k) => this.roster[k].cost + t.eliteExtra <= remaining,
+    )
+    if (boss && remaining >= t.bossCost && this.wave % t.bossEvery === 0) {
+      this.queue.push({ kind: boss, rank: 'boss' })
       remaining -= t.bossCost
-    } else if (this.wave % t.eliteEvery === 0) {
-      const kind = this.random.pick(available)
+    } else if (elites.length && this.wave % t.eliteEvery === 0) {
+      const kind = this.random.pick(elites)
       this.queue.push({ kind, rank: 'elite' })
-      remaining -= archetypes[kind].cost + t.eliteExtra
+      remaining -= this.roster[kind].cost + t.eliteExtra
     }
     // Guarantee the debut when budget permits.
-    const debut = available.find((k) => archetypes[k].wave === this.wave)
-    if (debut && remaining >= archetypes[debut].cost) {
+    const debut = available.find((k) => this.roster[k].wave === this.wave)
+    if (debut && remaining >= this.roster[debut].cost) {
       this.queue.push({ kind: debut, rank: 'normal' })
-      remaining -= archetypes[debut].cost
+      remaining -= this.roster[debut].cost
     }
     while (remaining > 0) {
-      const options = available.filter((k) => archetypes[k].cost <= remaining)
+      const options = available.filter((k) => this.roster[k].cost <= remaining)
+      if (!options.length) break
       const weights = options.map((k) =>
         k === special?.favored ? t.eventWeight : 1,
       )
@@ -81,15 +86,17 @@ export class WaveDirector {
       const kind =
         options[options.findIndex((_, i) => (roll -= weights[i]) < 0)]
       this.queue.push({ kind, rank: 'normal' })
-      remaining -= archetypes[kind].cost
+      remaining -= this.roster[kind].cost
     }
     return true
   }
-  step(dt: number, spawn: (spec: Spawn) => string | undefined) {
+  step(dt: number, spawn: (spec: Spawn) => string | undefined | null) {
     this.timer -= dt
     if (!this.pending || this.timer > 0) return
     const id = spawn(this.queue[this.cursor])
+    if (id === null) this.cursor++
     if (id) {
+      this.spawned++
       this.live.add(id)
       this.cursor++
     }

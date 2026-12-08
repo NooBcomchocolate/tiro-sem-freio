@@ -4,16 +4,26 @@ import type { CapsuleWorld } from '../physics/CapsuleWorld'
 import type { Arena } from '../world/arenas/contracts'
 import { vec, unitXZ, type Vec3 } from '../shared/math'
 import { Random } from '../run/Random'
-import { waveTuning } from '../waves/WaveDirector'
+import { waveTuning } from '../waves/tuning'
 import { Enemy } from './Enemy'
 import { decide } from './behaviors'
+import { rankScale } from './tuning'
 import { archetypes, hostileTuning as t, type Spawn } from './catalog'
-import { above, distance, Navigation, rotation, scenery } from './Navigation'
+import {
+  above,
+  distance,
+  Navigation,
+  type NavigationField,
+  navigationTuning,
+  rotation,
+  scenery,
+} from './Navigation'
 import { Projectiles } from './Projectiles'
 
 export class Horde {
   readonly entities = new Map<string, Enemy>()
-  readonly nav: Navigation
+  readonly nav: NavigationField
+  private spawnNodes: readonly Vec3[]
   readonly bolts: Projectiles
   private motor: R.KinematicCharacterController
   private sequence = 0
@@ -22,32 +32,44 @@ export class Horde {
   private ball = new R.Ball(1)
   constructor(
     private physics: CapsuleWorld,
-    arena: Arena,
+    private arena: Arena,
     private boxes: Map<number, TargetHitbox>,
     private random: Random,
+    private roster = archetypes,
+    private spawnDistance = waveTuning.spawnDistance,
   ) {
-    this.nav = new Navigation(physics, arena)
+    this.nav =
+      arena.navigation?.create?.(physics, arena) ??
+      new Navigation(physics, arena)
+    const nodes = this.nav.reachable
+    this.spawnNodes = arena.enemySpawns
+      ? arena.enemySpawns.filter((p) =>
+          nodes.some(
+            (n) =>
+              distance(n.at, p) <
+              (arena.navigation?.spacing ?? navigationTuning.spacing) / 2,
+          ),
+        )
+      : nodes.map((n) => n.at)
     this.bolts = new Projectiles(physics)
     this.motor = physics.world.createCharacterController(0.025)
     this.motor.enableSnapToGround(0.25)
   }
   spawn(spec: Spawn, wave: number, player: Vec3) {
-    const nodes = this.nav.reachable
-    if (!nodes.length) return
-    const scale = spec.rank === 'boss' ? 1.4 : spec.rank === 'elite' ? 1.13 : 1
-    const { height, radius } = archetypes[spec.kind]
+    const nodes = this.spawnNodes
+    if (!nodes.length) return null
+    const scale = rankScale(spec.rank)
+    const { height, radius } = this.roster[spec.kind]
     const footprint = new R.Capsule(
       scale * (height / 2 - radius),
       scale * radius,
     )
     const start = Math.floor(this.random.next() * nodes.length)
+    let fallback: Vec3 | undefined
+    let farthest = 0
     for (let i = 0; i < nodes.length; i++) {
-      const at = nodes[(start + i) % nodes.length].at
-      if (
-        distance(at, player) < waveTuning.spawnDistance ||
-        this.nearby(above(at, 1), 2).length
-      )
-        continue
+      const at = nodes[(start + i) % nodes.length]
+      if (this.nearby(above(at, 1), t.spawnClearance).length) continue
       if (
         this.physics.world.intersectionWithShape(
           above(at, (scale * height) / 2),
@@ -57,8 +79,16 @@ export class Horde {
         )
       )
         continue
-      return this.create(spec, wave, at).id
+      const separation = distance(at, player)
+      if (separation >= (this.arena.spawnDistance ?? this.spawnDistance))
+        return this.create(spec, wave, at).id
+      if (separation > farthest && separation > scale * radius + 1) {
+        fallback = at
+        farthest = separation
+      }
     }
+    if (this.entities.size) return undefined
+    return fallback ? this.create(spec, wave, fallback).id : null
   }
   create(spec: Spawn, wave: number, at: Vec3) {
     const life = ++this.sequence,
@@ -71,6 +101,7 @@ export class Horde {
       wave,
       this.physics.world,
       this.boxes,
+      this.roster[spec.kind],
     )
     this.entities.set(id, e)
     return e
@@ -116,7 +147,7 @@ export class Horde {
     const decision = decide(e, dist, visible)
     e.intent = decision.intent
     const target = this.nav.waypoint(e.position, player, e.detour)
-    const direct = visible && dist < 4 && !e.detour
+    const direct = visible && dist < t.directRange && !e.detour
     const aim =
       e.intent === 'retreat' && !e.detour
         ? this.nav.retreat(e.position, player)
@@ -150,46 +181,15 @@ export class Horde {
       e.facing = unitXZ(player.x - e.position.x, player.z - e.position.z)
   }
   private attack(e: Enemy, to: Vec3, now: number, hurt: (n: number) => void) {
-    const at = e.center,
-      damage = e.power * (e.buffUntil > now ? t.auraPower : 1)
+    const damage = e.power * (e.buffUntil > now ? t.auraPower : 1)
     e.attacks++
-    switch (e.attack) {
-      case 'melee':
-        if (
-          distance(at, to) <= e.definition.range + 0.35 &&
-          this.nav.visible(at, to)
-        )
-          hurt(damage)
-        break
-      case 'leap': {
-        const flight = t.leapTime
-        e.velocity = vec(
-          (to.x - at.x) / flight,
-          Math.min(
-            15,
-            Math.max(5, (to.y - at.y) / flight + (t.gravity * flight) / 2),
-          ),
-          (to.z - at.z) / flight,
-        )
-        e.phase = 'attack'
-        e.timer = flight + 0.45
-        return
-      }
-      case 'bolt':
-      case 'fan':
-        if (this.nav.visible(at, e.aimPoint))
-          for (const angle of e.attack === 'fan'
-            ? t.bossFans[Number(e.wave >= t.bossFanUpgradeWave)]
-            : [0])
-            this.bolts.launch(at, e.aimPoint, damage, angle)
-        break
-      case 'aura':
-        for (const ally of this.visibleNeighbors(at, t.auraRadius))
-          if (ally !== e) ally.buffUntil = now + t.auraDuration
-        break
-    }
+    const handler = e.definition.attacks[e.attack]
+    if (!handler) throw Error('Ataque desconhecido: ' + e.attack)
     e.phase = 'recover'
     e.timer = e.definition.recovery
+    e.attackStep =
+      handler({ enemy: e, horde: this, target: to, damage, now, hurt }) ??
+      undefined
   }
   private move(e: Enemy, dt: number, now: number) {
     const airborne = e.phase === 'attack'
@@ -200,13 +200,13 @@ export class Horde {
       e.velocity.x = e.steering.x * speed
       e.velocity.z = e.steering.z * speed
     }
-    e.velocity.y = Math.max(-35, e.velocity.y - t.gravity * dt)
+    e.velocity.y = Math.max(-t.fallLimit, e.velocity.y - t.gravity * dt)
     const delta = vec(e.velocity.x * dt, e.velocity.y * dt, e.velocity.z * dt)
     const p = e.position
     this.floor.origin = vec(p.x + delta.x, p.y + 0.5, p.z + delta.z)
     if (
       (delta.x || delta.z) &&
-      !this.physics.world.castRay(this.floor, 32, true, scenery)
+      !this.physics.world.castRay(this.floor, t.floorProbe, true, scenery)
     ) {
       delta.x = delta.z = 0
     }
@@ -216,12 +216,16 @@ export class Horde {
     p.y += moved.y
     p.z += moved.z
     if (this.motor.computedGrounded() && e.velocity.y < 0) e.velocity.y = 0
-    if (walking && speed && Math.hypot(moved.x, moved.z) < speed * dt * 0.25)
+    if (
+      walking &&
+      speed &&
+      Math.hypot(moved.x, moved.z) < speed * dt * t.stuckRatio
+    )
       e.stuck += dt
-    else e.stuck = Math.max(0, e.stuck - dt * 0.5)
-    if (e.stuck > 0.4 && now >= e.detourUntil) {
+    else e.stuck = Math.max(0, e.stuck - dt * t.stuckDecay)
+    if (e.stuck > t.stuckDelay && now >= e.detourUntil) {
       e.detour = 1 + ((e.detour + e.life) % 4)
-      e.detourUntil = now + 0.8
+      e.detourUntil = now + t.detourDuration
       e.stuck = 0
       e.think = 0
     } else if (e.detour && now >= e.detourUntil && !e.stuck) e.detour = 0
@@ -249,14 +253,23 @@ export class Horde {
       ) {
         const dist = distance(e.center, to)
         this.steer(e, player, dist, this.nav.visible(e.center, to))
-        e.think = t.decisionInterval + (e.life % 5) * 0.007
+        e.think = t.decisionInterval + (e.life % 5) * t.decisionOffset
       }
       this.move(e, dt, now)
       if (e.phase === 'attack') {
-        const contact =
-          distance(e.center, to) < 1.55 && this.nav.visible(e.center, to)
-        if (contact) hurt(e.power * (e.buffUntil > now ? t.auraPower : 1))
-        if (contact || e.timer <= 0 || e.velocity.y === 0) {
+        const finish = e.attackStep?.(
+          {
+            enemy: e,
+            horde: this,
+            target: to,
+            damage: e.power * (e.buffUntil > now ? t.auraPower : 1),
+            now,
+            hurt,
+          },
+          dt,
+        )
+        if (finish || e.timer <= 0) {
+          e.attackStep = undefined
           e.phase = 'recover'
           e.timer = e.definition.recovery
         }
@@ -267,6 +280,7 @@ export class Horde {
   dispose() {
     for (const e of this.entities.values()) e.dispose()
     this.entities.clear()
+    this.nav.dispose?.()
     this.bolts.active.clear()
     this.physics.world.removeCharacterController(this.motor)
   }

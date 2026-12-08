@@ -1,3 +1,4 @@
+import { runContent, type RunContent } from './content'
 import { DamageResolver } from '../combat/damage/DamageResolver'
 import type { WeaponController } from '../combat/weapons/WeaponController'
 import type { MovementTuning } from '../config/game'
@@ -6,7 +7,7 @@ import { Horde } from '../enemies/Horde'
 import { above } from '../enemies/Navigation'
 import type { PlayerMovementController } from '../player/movement/PlayerMovementController'
 import { Build, type Choice } from '../roguelike/Build'
-import { cards, draftTuning } from '../roguelike/catalog'
+import { draftTuning } from '../roguelike/catalog'
 import { CombatUpgrades } from '../roguelike/CombatUpgrades'
 import { Health, survivalTuning } from '../survival/Health'
 import { WaveDirector, waveTuning } from '../waves/WaveDirector'
@@ -18,8 +19,8 @@ import { horizontal } from '../shared/math'
 
 export type RunPhase = 'preparation' | 'combat' | 'draft' | 'over'
 export class SurvivalRun {
-  readonly build = new Build()
-  readonly health = new Health(this.build)
+  readonly build: Build
+  readonly health: Health
   readonly director: WaveDirector
   readonly horde: Horde
   readonly effects: CombatUpgrades
@@ -27,10 +28,13 @@ export class SurvivalRun {
   private cardRandom: Random
   private off: (() => void)[] = []
   phase: RunPhase = 'preparation'
-  private prepare = waveTuning.prepare
+  private waves: typeof waveTuning
+  private prepare: number
+  endReason = ''
   private rewardHealing = 0
   private bossDefeated = false
   private bossId = ''
+  private bossName = ''
   private hurtUntil = 0
   private labelUntil = 0
   private label = ''
@@ -42,23 +46,43 @@ export class SurvivalRun {
   constructor(
     readonly seed: string,
     private physics: CapsuleWorld,
-    arena: Arena,
+    private arena: Arena,
     boxes: Map<number, TargetHitbox>,
     private base: MovementTuning,
     private events: EventBus,
+    content: RunContent = runContent,
   ) {
+    this.waves = { ...(content.waves ?? waveTuning) }
+    this.prepare = this.waves.prepare
+    this.build = new Build({ ...content.cards }, { ...content.rarities })
+    this.health = new Health(this.build)
+    const enemies = { ...content.enemies }
     this.tuning = this.build.movement(base)
-    this.director = new WaveDirector(new Random(seed, 'ondas'))
-    this.cardRandom = new Random(seed, 'cartas')
-    this.horde = new Horde(physics, arena, boxes, new Random(seed, 'spawns'))
-    this.effects = new CombatUpgrades(
-      this.build,
-      this.horde,
-      new DamageResolver(events),
+    this.director = new WaveDirector(
+      new Random(seed, 'ondas'),
+      this.waves,
+      enemies,
     )
+    this.cardRandom = new Random(seed, 'cartas')
+    this.horde = new Horde(
+      physics,
+      arena,
+      boxes,
+      new Random(seed, 'spawns'),
+      enemies,
+      this.waves.spawnDistance,
+    )
+    this.effects = new CombatUpgrades(this.build, new DamageResolver(events))
     this.director.next()
   }
   bind(player: () => PlayerMovementController, weapon: WeaponController) {
+    this.build.bind({
+      run: this,
+      player,
+      weapon,
+      events: this.events,
+      feedback: (s) => this.feedback(s),
+    })
     this.off = [
       this.events.on('DAMAGE_APPLIED', (r) => {
         const e = this.horde.entities.get(r.entityId)
@@ -69,11 +93,9 @@ export class SurvivalRun {
         if (
           r.context.source.actorId === 'player' &&
           r.context.source.depth === 0 &&
-          r.region.kind === 'head' &&
-          this.build.level('overdrive')
+          r.region.kind === 'head'
         ) {
-          player().dash.restoreOne()
-          this.feedback('Overdrive')
+          this.build.forEachEffect((e, c) => e.headshot?.(c))
         }
       }),
       this.events.on('TARGET_ELIMINATED', (r) => {
@@ -86,17 +108,10 @@ export class SurvivalRun {
         this.kills++
         const head = r.context.source.depth === 0 && r.region.kind === 'head'
         this.health.kill(head)
-        if (head && this.build.level('ghost')) {
-          weapon.refund(1)
-          this.feedback('Munição Fantasma')
-        }
+        this.build.forEachEffect((e, c) => e.kill?.(c, head))
       }),
       this.events.on('RELOAD_PERFECT', () => {
-        if (this.build.level('perfect')) {
-          this.effects.boostUntil =
-            this.effects.now + draftTuning.perfectDuration
-          this.feedback('Recarga Perfeita')
-        }
+        this.build.forEachEffect((e, c) => e.perfect?.(c))
       }),
     ]
   }
@@ -112,15 +127,18 @@ export class SurvivalRun {
       this.events.emit('PLAYER_HURT', { hp: this.health.hp, amount })
       if (this.health.spent !== spent) this.feedback('Segunda Chance')
       if (!this.health.hp) {
-        this.phase = 'over'
-        this.events.emit('RUN_ENDED', {
-          seed: this.seed,
-          wave: this.director.wave,
-          kills: this.kills,
-          elapsed: this.elapsed,
-        })
+        this.end()
       }
     } else if (this.health.hp && dashing) this.feedback('Escudo Cinético')
+  }
+  private end() {
+    this.phase = 'over'
+    this.events.emit('RUN_ENDED', {
+      seed: this.seed,
+      wave: this.director.wave,
+      kills: this.kills,
+      elapsed: this.elapsed,
+    })
   }
   fall() {
     this.hurt(survivalTuning.fall, false, true)
@@ -142,22 +160,29 @@ export class SurvivalRun {
       start = performance.now()
     this.director.step(dt, (spec) => {
       const id = this.horde.spawn(spec, this.director.wave, at)
-      if (id && spec.rank === 'boss') this.bossId = id
+      if (id && spec.rank === 'boss') {
+        this.bossId = id
+        this.bossName =
+          this.horde.entities.get(id)?.definition.bossName ?? 'Chefe'
+      }
       return id
     })
-    if (
-      this.effects.slide(
-        above(at, this.physics.height * 0.5),
-        horizontal(this.physics.resolvedVelocity),
-        player.sliding,
-      )
+    this.effects.slide(
+      above(at, this.physics.height * 0.5),
+      horizontal(this.physics.resolvedVelocity),
+      player.sliding,
     )
-      this.feedback('Impacto Cinético')
     this.horde.step(dt, this.elapsed, (n) =>
       this.hurt(n, player.dash.active > 0),
     )
     this.aiMs = performance.now() - start
     if (this.phase === 'combat' && this.director.complete) {
+      if (!this.director.spawned) {
+        this.endReason =
+          'A onda não tem inimigos elegíveis com spawn acessível.'
+        this.end()
+        return
+      }
       this.horde.bolts.active.clear()
       const hp = this.health.hp
       this.health.heal(survivalTuning.wave)
@@ -191,20 +216,23 @@ export class SurvivalRun {
       for (let i = oldSlots; i < this.tuning.dashCharges; i++)
         player.dash.remaining.push(0)
       player.airJumps += this.tuning.jumps - oldJumps
-      if (id === 'vitality') this.health.heal(cards.vitality.value)
-      this.feedback(cards[id].name)
+      this.feedback(this.build.catalog[id].name)
     }
     this.choices = []
     this.bossDefeated = false
     this.bossId = ''
+    this.bossName = ''
     this.director.next()
     this.phase = 'preparation'
-    this.prepare = waveTuning.prepare
+    this.prepare = this.waves.prepare
     return true
   }
   snapshot() {
     const boss = this.horde.entities.get(this.bossId)
     return {
+      endReason: this.endReason,
+      arenaName: this.arena.name,
+      cardInfo: this.build.info,
       healed: this.rewardHealing,
       special: this.bossDefeated,
       seed: this.seed,
@@ -218,12 +246,14 @@ export class SurvivalRun {
       elapsed: this.elapsed,
       build: this.build.entries(),
       choices: [...this.choices],
+      bossName: this.bossName,
       boss: boss ? { hp: boss.health, max: boss.max } : null,
       hurt: this.elapsed < this.hurtUntil,
       label: this.elapsed < this.labelUntil ? this.label : '',
     }
   }
   dispose() {
+    this.build.dispose()
     this.off.forEach((f) => f())
     this.horde.dispose()
   }

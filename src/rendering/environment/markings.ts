@@ -1,3 +1,4 @@
+import type { Block } from '../../world/arenas/contracts'
 import * as T from 'three'
 import { dark, safety, type Drawing } from './drawing'
 export function markCourse(drawing: Drawing) {
@@ -114,5 +115,22 @@ export function markCourse(drawing: Drawing) {
         0.06,
         '#fce6b0',
       )
+  }
+}
+
+export function markFacades(drawing: Drawing, blocks: readonly Block[]) {
+  for (const b of blocks) {
+    // Reveal the structural panel grid on tall facades.
+    if (b.size.y > 2.5 && !b.roll) {
+      const { x, y, z } = b.at,
+        s = b.size
+      const front = z + s.z / 2 + 0.009
+      drawing.box(x, y + s.y / 2 - 0.35, front, s.x, 0.12, 0.04, dark)
+      drawing.box(x, y - s.y / 2 + 0.29, front, s.x, 0.58, 0.035, '#877b66')
+      for (let u = -s.x / 2 + 2.8; u < s.x / 2 - 0.13; u += 3.2)
+        drawing.box(x + u, y, front, 0.033, s.y, 0.025, '#8e826e')
+      for (let v = -s.y / 2 + 2.4; v < s.y / 2 - 0.38; v += 3.3)
+        drawing.box(x, y + v, front, s.x, 0.032, 0.024, '#918571')
+    }
   }
 }

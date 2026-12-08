@@ -29,7 +29,7 @@ export class ArenaRenderer {
   private countObjects = false
   constructor(
     private canvas: HTMLCanvasElement,
-    arena: Arena,
+    private arena: Arena,
     coarseDevice = false,
   ) {
     this.gl = new T.WebGLRenderer({
@@ -97,8 +97,11 @@ export class ArenaRenderer {
   menuCamera() {
     const cam = this.camera
     cam.fov = 48
-    cam.position.set(-19, 8.4, 24)
-    cam.lookAt(-12.5, 6.7, -21)
+    const pose = this.arena.menuCamera
+    const at = pose?.at ?? this.arena.spawn,
+      target = pose?.target
+    cam.position.set(at.x, at.y, at.z)
+    cam.lookAt(target?.x ?? at.x, target?.y ?? at.y, target?.z ?? at.z - 1)
     cam.updateProjectionMatrix()
   }
   countSubmissions(enabled: boolean) {

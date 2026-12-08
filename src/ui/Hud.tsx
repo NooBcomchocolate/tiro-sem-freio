@@ -7,7 +7,7 @@ export function Hud({ s, pause }: { s: Snapshot; pause: () => void }) {
   return (
     <div className="hud">
       <div className="hud-location">
-        <Icon name="pin" size={17} /> PÁTIO SOLAR
+        <Icon name="pin" size={17} /> {s.arenaName.toUpperCase()}
       </div>
       <button
         className="hud-pause icon-btn"

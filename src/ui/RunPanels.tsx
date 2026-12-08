@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { Snapshot } from '../core/engine/GameSnapshot'
 import type { Choice } from '../roguelike/Build'
-import { cards, draftTuning } from '../roguelike/catalog'
+import { draftTuning } from '../roguelike/catalog'
 import './run.css'
 type Run = NonNullable<Snapshot['run']>
 const supplies = {
@@ -22,7 +22,7 @@ export function BuildList({ run }: { run: Run }) {
         <ul>
           {run.build.map(({ id, level }) => (
             <li key={id}>
-              {cards[id].name} <b>Nv. {level}</b>
+              {run.cardInfo[id].name} <b>Nv. {level}</b>
             </li>
           ))}
         </ul>
@@ -48,7 +48,7 @@ export function RunHud({ run, pulse }: { run: Run; pulse: number }) {
         <progress aria-label="Vida" max={run.max} value={run.hp} />
         {run.boss && (
           <label>
-            BASTIÃO{' '}
+            {run.bossName.toUpperCase()}{' '}
             <progress
               aria-label="Vida do boss"
               value={run.boss.hp}
@@ -85,7 +85,7 @@ export function Draft({
       <div className="run-sheet">
         <small>
           ONDA {run.wave} CONCLUÍDA
-          {run.special ? ' · RECOMPENSA DO BASTIÃO' : ''}
+          {run.special ? ' · RECOMPENSA DO ' + run.bossName.toUpperCase() : ''}
           {run.healed > 0 ? ' · +' + Math.round(run.healed) + ' HP' : ''}
         </small>
         <h2>Escolha sua melhoria</h2>
@@ -98,7 +98,7 @@ export function Draft({
                     rarity: 'Suprimento',
                     category: 'Recuperação',
                   }
-                : cards[id]
+                : run.cardInfo[id]
             const level = run.build.find((e) => e.id === id)?.level ?? 0
             return (
               <button
@@ -148,8 +148,9 @@ export function Results({
   return (
     <section className="run-panel" aria-label="Resultado da partida">
       <div className="run-sheet">
-        <small>PÁTIO SOLAR · SOBREVIVÊNCIA</small>
+        <small>{run.arenaName.toUpperCase()} · SOBREVIVÊNCIA</small>
         <h2>Fim da partida</h2>
+        {run.endReason && <p>{run.endReason}</p>}
         <div className="run-stats">
           <span>
             Onda <b>{run.wave}</b>

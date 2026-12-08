@@ -53,6 +53,10 @@ export class CapsuleWorld {
         )
       this.colliders.set(c.handle, b.id)
     }
+    for (const def of arena.colliders ?? []) {
+      const collider = this.world.createCollider(def.create())
+      this.colliders.set(collider.handle, def.id)
+    }
     this.body = this.world.createRigidBody(
       R.RigidBodyDesc.kinematicPositionBased(),
     )

@@ -1,3 +1,5 @@
+import type { AttackStep } from './attacks'
+import { rankScale } from './tuning'
 import R from '@dimforge/rapier3d-compat'
 import type {
   DamageModifier,
@@ -10,9 +12,8 @@ import { archetypes, hostileTuning as t, type Spawn } from './catalog'
 import { above } from './Navigation'
 
 export type Intent = 'chase' | 'retreat' | 'hold'
-export type Attack = 'melee' | 'leap' | 'bolt' | 'aura' | 'fan'
+export type Attack = string
 export class Enemy implements DamageReceiver {
-  readonly definition
   readonly max: number
   health: number
   readonly power: number
@@ -22,7 +23,7 @@ export class Enemy implements DamageReceiver {
   readonly hull: R.Collider
   readonly body: R.Collider
   private head: R.Collider
-  private weak?: R.Collider
+  private extra: { collider: R.Collider; position: () => Vec3 }[]
   readonly previous: Vec3
   facing = vec(0, 0, -1)
   aimPoint = vec()
@@ -30,6 +31,7 @@ export class Enemy implements DamageReceiver {
   steering = vec()
   intent: Intent = 'chase'
   attack: Attack = 'melee'
+  attackStep?: AttackStep
   phase: 'spawn' | 'move' | 'windup' | 'attack' | 'recover' = 'spawn'
   timer = t.spawnWarning
   think = 0
@@ -48,12 +50,13 @@ export class Enemy implements DamageReceiver {
     readonly wave: number,
     private world: R.World,
     private boxes: Map<number, TargetHitbox>,
+    readonly definition = archetypes[spec.kind],
   ) {
-    const d = (this.definition = archetypes[spec.kind]),
+    const d = definition,
       elite = spec.rank === 'elite',
       boss = spec.rank === 'boss'
-    const scale = boss ? 1.4 : elite ? 1.13 : 1
-    const tier = Math.log2(1 + Math.max(0, wave - 1) / 5)
+    const scale = rankScale(spec.rank)
+    const tier = Math.log2(1 + Math.max(0, wave - 1) / t.growthInterval)
     this.max = this.health = Math.round(
       d.hp *
         (1 + t.healthGrowth * tier) *
@@ -85,24 +88,11 @@ export class Enemy implements DamageReceiver {
     this.head = register(R.ColliderDesc.ball(this.height * 0.15), {
       kind: 'head',
     })
-    if (spec.kind === 'tank') {
-      this.weak = register(R.ColliderDesc.ball(this.radius * 0.46), {
-        kind: 'weak',
-        id: 'reator',
-        multiplier: t.weakFactor,
-      })
-      this.defense.push({
-        id: 'placa-frontal',
-        priority: 10,
-        apply: (n, c) => {
-          const d = c.impact.direction
-          const armored =
-            this.facing.x * d.x + this.facing.z * d.z < -0.45 &&
-            c.impact.position.y < position.y + this.height * 0.74
-          return armored ? n * t.armorFactor : n
-        },
-      })
-    }
+    this.extra = (d.extraRegions?.(this) ?? []).map((r) => ({
+      collider: register(r.shape, r.region),
+      position: r.position,
+    }))
+    this.defense.push(...(d.defense?.(this) ?? []))
     this.think = (life % 9) / 60
     this.sync()
   }
@@ -113,16 +103,16 @@ export class Enemy implements DamageReceiver {
     this.hull.setTranslation(this.center)
     this.body.setTranslation(above(this.position, this.height * 0.36))
     this.head.setTranslation(above(this.position, this.height * 0.86))
-    this.weak?.setTranslation(
-      vec(
-        this.position.x - this.facing.x * this.radius,
-        this.position.y + this.height * 0.53,
-        this.position.z - this.facing.z * this.radius,
-      ),
-    )
+    for (const region of this.extra)
+      region.collider.setTranslation(region.position())
   }
   dispose() {
-    for (const c of [this.hull, this.body, this.head, this.weak])
+    for (const c of [
+      this.hull,
+      this.body,
+      this.head,
+      ...this.extra.map((r) => r.collider),
+    ])
       if (c) {
         this.boxes.delete(c.handle)
         this.world.removeCollider(c, false)

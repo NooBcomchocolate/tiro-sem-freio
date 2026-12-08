@@ -58,3 +58,5 @@ TypeScript, Three.js, Rapier 3D, React, Vite, Vitest e Playwright. A física rod
 A movimentação inclui momentum, dash, slide, double jump, bunny hop, jump pads e wall jump. O roteiro das etapas seguintes e os contratos disponíveis estão em [ROADMAP](docs/ROADMAP.md). A organização do código está em [ARCHITECTURE](docs/ARCHITECTURE.md). As regras e os parâmetros de movimento estão em [MOVEMENT](docs/MOVEMENT.md).
 
 As regras, eventos e extensões da sniper estão em [COMBAT](docs/COMBAT.md). Os efeitos, o áudio e os controles de acessibilidade estão em [GAME_FEEL](docs/GAME_FEEL.md).
+
+Os contratos para cadastrar, substituir e remover inimigos, cartas, raridades e arenas estão no [guia de conteúdo da Etapa 3](docs/CONTENT.md).

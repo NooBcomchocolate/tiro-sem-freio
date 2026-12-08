@@ -1,7 +1,11 @@
+import { draftTuning } from './tuning'
+import { shockwave, ricochet, slideImpact } from './specialEffects'
+import { add, reduce, type CardEffect } from './effects'
 export type Rarity = 'Comum' | 'Rara' | 'Épica' | 'Lendária'
 export type Category =
   'Mobilidade' | 'Combate' | 'Sobrevivência' | 'Transformação'
 function card(
+  effect: CardEffect | (() => CardEffect),
   name: string,
   category: Category,
   rarity: Rarity,
@@ -9,11 +13,20 @@ function card(
   value: number,
   description: string,
 ) {
-  return { name, category, rarity, max, value, description }
+  return { effect, name, category, rarity, max, value, description }
 }
-export const cards = {
-  thruster: card('Propulsor', 'Mobilidade', 'Rara', 2, 1, '+1 carga de Dash.'),
+export const cards: Record<string, ReturnType<typeof card>> = {
+  thruster: card(
+    add('charges'),
+    'Propulsor',
+    'Mobilidade',
+    'Rara',
+    2,
+    1,
+    '+1 carga de Dash.',
+  ),
   speed: card(
+    add('speed'),
     'Hipervelocidade',
     'Mobilidade',
     'Comum',
@@ -21,8 +34,17 @@ export const cards = {
     0.15,
     '+15% ao teto de velocidade base.',
   ),
-  jump: card('Salto Aéreo', 'Mobilidade', 'Épica', 2, 1, '+1 salto aéreo.'),
+  jump: card(
+    add('jumps'),
+    'Salto Aéreo',
+    'Mobilidade',
+    'Épica',
+    2,
+    1,
+    '+1 salto aéreo.',
+  ),
   friction: card(
+    reduce('drag'),
     'Atrito Zero',
     'Mobilidade',
     'Comum',
@@ -31,6 +53,7 @@ export const cards = {
     'Reduz em 15% o atrito restante no solo, ar e slide.',
   ),
   recharge: card(
+    reduce('recharge'),
     'Recarga Cinética',
     'Mobilidade',
     'Rara',
@@ -39,6 +62,7 @@ export const cards = {
     'Reduz em 20% o tempo restante por carga de Dash.',
   ),
   caliber: card(
+    add('damage'),
     'Calibre Pesado',
     'Combate',
     'Comum',
@@ -47,6 +71,7 @@ export const cards = {
     '+15% ao dano base da sniper.',
   ),
   ricochet: card(
+    ricochet,
     'Ricochete',
     'Combate',
     'Épica',
@@ -55,6 +80,7 @@ export const cards = {
     '+1 alvo próximo. Retenção de 50%, 60% e 70% por nível.',
   ),
   trigger: card(
+    add('rate'),
     'Gatilho Rápido',
     'Combate',
     'Comum',
@@ -63,6 +89,7 @@ export const cards = {
     '+20% à cadência base.',
   ),
   precision: card(
+    add('critical'),
     'Precisão Letal',
     'Combate',
     'Rara',
@@ -71,6 +98,7 @@ export const cards = {
     '+0,5 ao multiplicador de headshot.',
   ),
   pierce: card(
+    add('penetration'),
     'Perfuração',
     'Combate',
     'Rara',
@@ -79,6 +107,10 @@ export const cards = {
     'Atravessa +1 alvo por disparo.',
   ),
   vitality: card(
+    {
+      ...add('maxHealth'),
+      acquired: ({ run }, value) => run.health.heal(value),
+    },
     'Vitalidade',
     'Sobrevivência',
     'Comum',
@@ -87,6 +119,7 @@ export const cards = {
     '+25 à vida atual e máxima.',
   ),
   vampire: card(
+    add('killHeal'),
     'Vampirismo',
     'Sobrevivência',
     'Rara',
@@ -95,6 +128,7 @@ export const cards = {
     '+2 HP por eliminação elegível.',
   ),
   armor: card(
+    reduce('damageTaken'),
     'Blindagem',
     'Sobrevivência',
     'Comum',
@@ -103,6 +137,7 @@ export const cards = {
     'Reduz o dano restante em 10%.',
   ),
   shield: card(
+    add('shield'),
     'Escudo Cinético',
     'Sobrevivência',
     'Épica',
@@ -111,6 +146,7 @@ export const cards = {
     'Bloqueia dano de ataques durante o Dash.',
   ),
   revive: card(
+    add('reviveHealth'),
     'Segunda Chance',
     'Sobrevivência',
     'Lendária',
@@ -119,6 +155,7 @@ export const cards = {
     'Sobreviva a um golpe fatal com 45 HP uma vez.',
   ),
   shock: card(
+    shockwave,
     'Shockwave',
     'Transformação',
     'Lendária',
@@ -127,6 +164,12 @@ export const cards = {
     'Headshot fatal causa +40 de dano em área por nível.',
   ),
   overdrive: card(
+    {
+      headshot: ({ player, feedback }) => {
+        player().dash.restoreOne()
+        feedback('Overdrive')
+      },
+    },
     'Overdrive',
     'Transformação',
     'Épica',
@@ -135,6 +178,7 @@ export const cards = {
     'Um headshot restaura uma carga de Dash.',
   ),
   impact: card(
+    slideImpact,
     'Impacto Cinético',
     'Transformação',
     'Lendária',
@@ -143,6 +187,14 @@ export const cards = {
     'Slide a 25 m/s causa +65 de dano em área por nível.',
   ),
   ghost: card(
+    {
+      kill: ({ weapon, feedback }, head) => {
+        if (head) {
+          weapon.refund(1)
+          feedback('Munição Fantasma')
+        }
+      },
+    },
     'Munição Fantasma',
     'Transformação',
     'Épica',
@@ -151,6 +203,13 @@ export const cards = {
     'Headshot fatal devolve uma bala.',
   ),
   perfect: card(
+    {
+      ...add('perfectRate'),
+      perfect: ({ run, feedback }) => {
+        run.effects.boostUntil = run.effects.now + draftTuning.perfectDuration
+        feedback('Recarga Perfeita')
+      },
+    },
     'Recarga Perfeita',
     'Transformação',
     'Rara',
@@ -159,17 +218,26 @@ export const cards = {
     'Recarga perfeita concede +25% de cadência por nível durante 4 s.',
   ),
 }
-export type CardId = keyof typeof cards
+export interface CardDefinition {
+  name: string
+  category: string
+  rarity: string
+  max: number
+  value: number
+  description: string
+  effect: CardEffect | (() => CardEffect)
+}
+export type CardId = string
 export const cardIds = Object.keys(cards) as CardId[]
-export const draftTuning = {
-  weights: { Comum: 50, Rara: 30, Épica: 15, Lendária: 5 },
-  waveBonus: { Comum: 0, Rara: 0, Épica: 0, Lendária: 0 },
-  recovery: 30,
-  ricochetRadius: 9,
-  retention: [0.5, 0.6, 0.7],
-  shockRadius: 5,
-  impactRadius: 3,
-  impactSpeed: 25,
-  impactCooldown: 1.4,
-  perfectDuration: 4,
+export { draftTuning } from './tuning'
+export interface RarityRule {
+  weight: number
+  waveBonus?: number
+  boss?: boolean
+}
+export const rarities: Record<string, RarityRule> = {
+  Comum: { weight: 50 },
+  Rara: { weight: 30 },
+  Épica: { weight: 15, boss: true },
+  Lendária: { weight: 5, boss: true },
 }

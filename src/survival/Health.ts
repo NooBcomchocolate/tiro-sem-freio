@@ -1,5 +1,4 @@
 import { Build } from '../roguelike/Build'
-import { cards } from '../roguelike/catalog'
 export const survivalTuning = {
   base: 100,
   normalKill: 3,
@@ -17,7 +16,7 @@ export class Health {
     this.hp = tuning.base
   }
   get max() {
-    return this.tuning.base + this.build.amount('vitality')
+    return this.tuning.base + this.build.bonuses.maxHealth
   }
   heal(n: number) {
     if (this.hp > 0) this.hp = Math.min(this.max, this.hp + Math.max(0, n))
@@ -26,24 +25,21 @@ export class Health {
     if (
       this.hp <= 0 ||
       raw <= 0 ||
-      (!environment && dashing && this.build.level('shield'))
+      (!environment && dashing && this.build.bonuses.shield)
     )
       return 0
-    const applied = Math.min(
-      this.hp,
-      raw * (1 - cards.armor.value) ** this.build.level('armor'),
-    )
+    const applied = Math.min(this.hp, raw * this.build.bonuses.damageTaken)
     this.hp -= applied
-    if (!this.hp && !this.spent && this.build.level('revive')) {
+    if (!this.hp && !this.spent && this.build.bonuses.reviveHealth) {
       this.spent = true
-      this.hp = Math.min(this.max, this.build.amount('revive'))
+      this.hp = Math.min(this.max, this.build.bonuses.reviveHealth)
     }
     return applied
   }
   kill(head: boolean) {
     this.heal(
       (head ? this.tuning.headKill : this.tuning.normalKill) +
-        this.build.amount('vampire'),
+        this.build.bonuses.killHeal,
     )
   }
 }

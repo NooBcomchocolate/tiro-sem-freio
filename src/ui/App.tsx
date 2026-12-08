@@ -1,3 +1,4 @@
+import { arenas, resolveArena } from '../world/arenas/catalog'
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { GameEngine } from '../core/engine/GameEngine'
 import { initialSnapshot } from '../core/engine/GameSnapshot'
@@ -52,13 +53,18 @@ function App() {
     [showBuild, setShowBuild] = useState(false),
     [full, setFull] = useState(false),
     [loadFailed, setLoadFailed] = useState(false)
+  const [arenaId, setArenaId] = useState(arenas.keys().next().value)
   useEffect(() => {
     let alive = true
     let engine: GameEngine | undefined
     void import('../core/engine/GameEngine')
       .then(({ GameEngine }) => {
         if (!alive) return
-        engine = new GameEngine(root.current!, canvas.current!)
+        engine = new GameEngine(
+          root.current!,
+          canvas.current!,
+          resolveArena(arenaId),
+        )
         setEngine(engine)
         void engine.init()
       })
@@ -72,7 +78,7 @@ function App() {
       engine?.dispose()
       document.removeEventListener('fullscreenchange', change)
     }
-  }, [])
+  }, [arenaId])
   const s = useSyncExternalStore(
     engine?.subscribe ?? idleSubscribe,
     engine?.getSnapshot ?? (loadFailed ? failed : initial),
@@ -98,7 +104,10 @@ function App() {
         lastPointer.current = e.pointerType
       }}
     >
-      <canvas ref={canvas} aria-label="Arena 3D Pátio Solar" />
+      <canvas
+        ref={canvas}
+        aria-label={'Arena 3D ' + (engine?.arena.name ?? '')}
+      />
       {rotate ? (
         <section className="rotate-screen" aria-label="Orientação da tela">
           <Icon name="expand" size={25} />
@@ -219,7 +228,23 @@ function App() {
             ) : (
               <>
                 <div className="eyebrow">
-                  <i /> Pátio Solar · Sobrevivência
+                  <i /> {engine?.arena.name} · Sobrevivência
+                  {arenas.size > 1 && (
+                    <select
+                      aria-label="Arena"
+                      value={arenaId}
+                      onChange={(e) => {
+                        setEngine(null)
+                        setArenaId(e.target.value)
+                      }}
+                    >
+                      {[...arenas].map(([id, arena]) => (
+                        <option key={id} value={id}>
+                          {arena.name}
+                        </option>
+                      ))}
+                    </select>
+                  )}
                 </div>
                 <h1>
                   TIRO SEM
@@ -273,7 +298,7 @@ function App() {
             </div>
             <div>
               <small>ARENA 01</small>
-              <b>PÁTIO SOLAR</b>
+              <b>{s.arenaName.toUpperCase()}</b>
             </div>
           </div>
           <Controls />

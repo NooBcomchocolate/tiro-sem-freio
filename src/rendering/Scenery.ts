@@ -1,13 +1,14 @@
 import * as T from 'three'
 import type { Arena } from '../world/arenas/contracts'
-import { makeCollector } from './environment/collector'
-import { markCourse } from './environment/markings'
-import { lightYard, makeQuarry } from './environment/quarry'
 import { dark, type Drawing } from './environment/drawing'
 import { makeSurface, mark, tones } from './surface'
 
 export class Scenery {
-  private sun: T.DirectionalLight
+  private scene = new T.Scene()
+  private release?: () => void
+  private previousBackground
+  private previousFog
+  private sun?: T.DirectionalLight
   private quarry: T.Mesh[]
   private batches = new Map<string, T.Matrix4[]>()
   private matrix = new T.Object3D()
@@ -17,10 +18,12 @@ export class Scenery {
   private materials = new Map<string, T.MeshStandardMaterial>()
 
   constructor(
-    private scene: T.Scene,
+    private parent: T.Scene,
     arena: Arena,
   ) {
-    this.sun = lightYard(this.scene)
+    parent.add(this.scene)
+    this.previousBackground = parent.background
+    this.previousFog = parent.fog
     for (const b of arena.blocks) {
       this.box(
         b.at.x,
@@ -34,28 +37,20 @@ export class Scenery {
         0,
         b.roll ?? 0,
       )
-      // Reveal the structural panel grid on tall facades.
-      if (b.size.y > 2.5 && !b.roll) {
-        const { x, y, z } = b.at,
-          s = b.size
-        const front = z + s.z / 2 + 0.009
-        this.box(x, y + s.y / 2 - 0.35, front, s.x, 0.12, 0.04, dark)
-        this.box(x, y - s.y / 2 + 0.29, front, s.x, 0.58, 0.035, '#877b66')
-        for (let u = -s.x / 2 + 2.8; u < s.x / 2 - 0.13; u += 3.2)
-          this.box(x + u, y, front, 0.033, s.y, 0.025, '#8e826e')
-        for (let v = -s.y / 2 + 2.4; v < s.y / 2 - 0.38; v += 3.3)
-          this.box(x, y + v, front, s.x, 0.032, 0.024, '#918571')
-      }
     }
     const drawing: Drawing = {
-      scene,
+      scene: this.scene,
       box: this.box.bind(this),
       label: this.label.bind(this),
       mat: this.mat.bind(this),
     }
-    makeCollector(drawing)
-    markCourse(drawing)
-    this.quarry = makeQuarry(drawing)
+    const environment = arena.environment?.(drawing)
+    if (!environment) this.scene.add(new T.HemisphereLight())
+    this.sun = environment?.sun
+    this.quarry = environment?.layers ?? []
+    this.release = environment?.dispose
+    if (this.scene.background) parent.background = this.scene.background
+    if (this.scene.fog) parent.fog = this.scene.fog
     for (const pad of arena.pads) {
       const group = new T.Group()
       group.position.set(pad.at.x, pad.at.y + 0.025, pad.at.z)
@@ -103,8 +98,8 @@ export class Scenery {
     this.flush()
   }
   detail(shadow: number, layers: number) {
-    const s = this.sun.shadow
-    if (shadow && s.mapSize.x !== shadow) {
+    const s = this.sun?.shadow
+    if (s && shadow && s.mapSize.x !== shadow) {
       s.map?.dispose()
       s.map = null
       s.mapSize.set(shadow, shadow)
@@ -197,9 +192,9 @@ export class Scenery {
     this.scene.add(mesh)
   }
   dispose() {
-    const geometries = new Set<T.BufferGeometry>(),
+    const geometries = new Set<T.BufferGeometry>([this.cube]),
       materials = new Set<T.Material>(),
-      textures = new Set<T.Texture>()
+      textures = new Set<T.Texture>([this.surface])
     this.scene.traverse((obj) => {
       if (obj instanceof T.Mesh) {
         geometries.add(obj.geometry)
@@ -216,6 +211,11 @@ export class Scenery {
     geometries.forEach((g) => g.dispose())
     materials.forEach((m) => m.dispose())
     textures.forEach((t) => t.dispose())
+    this.release?.()
+    this.parent.remove(this.scene)
+    if (this.parent.background === this.scene.background)
+      this.parent.background = this.previousBackground
+    if (this.parent.fog === this.scene.fog) this.parent.fog = this.previousFog
     this.scene.clear()
   }
 }

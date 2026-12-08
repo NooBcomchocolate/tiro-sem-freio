@@ -1,3 +1,6 @@
+import { makeCollector } from '../../rendering/environment/collector'
+import { markCourse, markFacades } from '../../rendering/environment/markings'
+import { lightYard, makeQuarry } from '../../rendering/environment/quarry'
 import { solarTargets } from '../targets/definitions'
 import { structures, towerX } from './solarStructures'
 import { vec } from '../../shared/math'
@@ -61,6 +64,14 @@ box('ring-deck', 1.75, 11.9, -34.2, 20, 1.4, 7, 'chalk')
 box('east-link', 23, 4.8, -33, 13, 1.1, 5, 'metal')
 export const solarYard: Arena = {
   name: 'Pátio Solar',
+  menuCamera: { at: vec(-19, 8.4, 24), target: vec(-12.5, 6.7, -21) },
+  environment(drawing) {
+    const sun = lightYard(drawing.scene)
+    markFacades(drawing, this.blocks)
+    makeCollector(drawing)
+    markCourse(drawing)
+    return { sun, layers: makeQuarry(drawing) }
+  },
   spawn: vec(0, 0.028, 21),
   blocks: [...blocks, ...structures()],
   targets: solarTargets,

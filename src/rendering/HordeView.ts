@@ -1,5 +1,6 @@
+import type { EnemyVisual } from '../enemies/models'
 import * as T from 'three'
-import { hostileTuning } from '../enemies/catalog'
+import { fanAngles } from '../enemies/tuning'
 import type { Enemy } from '../enemies/Enemy'
 import type { Horde } from '../enemies/Horde'
 
@@ -12,6 +13,10 @@ const shapes = () => ({
 type Shape = keyof ReturnType<typeof shapes>
 /** One draw per primitive, independent of population. Buffers grow with demand. */
 export class HordeView {
+  private visuals = new Map<Enemy, EnemyVisual>()
+  private frustum = new T.Frustum()
+  private clip = new T.Matrix4()
+  private bounds = new T.Sphere()
   private geometry = shapes()
   private material = new T.MeshStandardMaterial({
     roughness: 0.58,
@@ -73,6 +78,7 @@ export class HordeView {
     mesh.setMatrixAt(mesh.count, p.matrix)
     mesh.setColorAt(mesh.count++, this.color.setHex(color))
   }
+  private drawPart = this.part.bind(this)
   private enemy(e: Enemy, now: number, alpha: number) {
     const p = e.position,
       old = e.previous,
@@ -104,109 +110,57 @@ export class HordeView {
         w * 1.9 * pulse,
       )
     }
-    this.part('core', glow, 0, h * 0.86, 0, h * 0.3, h * 0.3, h * 0.3)
-    this.part('plate', dark, 0, h * 0.85, w * 0.1, w * 0.48, h * 0.07, w * 0.16)
-    switch (e.spec.kind) {
-      case 'rusher':
-        this.part('core', c, 0, h * 0.46, 0, w * 1.1, h * 0.67, w * 1.05)
+    if (e.definition.createVisual) {
+      let visual = this.visuals.get(e)
+      if (!visual) {
+        visual = e.definition.createVisual(e)
+        this.visuals.set(e, visual)
+        this.scene.add(visual.root)
+      }
+      visual.root.position.copy(this.origin)
+      visual.root.rotation.y = this.yaw
+      visual.animate?.(e, now, alpha)
+    } else {
+      this.part('core', glow, 0, h * 0.86, 0, h * 0.3, h * 0.3, h * 0.3)
+      this.part(
+        'plate',
+        dark,
+        0,
+        h * 0.85,
+        w * 0.1,
+        w * 0.48,
+        h * 0.07,
+        w * 0.16,
+      )
+      e.definition.model?.({
+        part: this.drawPart,
+        enemy: e,
+        now,
+        alpha,
+        h,
+        w,
+        c,
+        dark,
+        glow,
+        warning,
+        gait,
+      })
+      if (e.definition.standardLegs)
         for (const side of [-1, 1])
           this.part(
             'plate',
-            c,
-            side * w * 0.42,
-            h * 0.4,
-            w * 0.26,
-            w * 0.2,
-            h * 0.5,
-            w * 0.24,
-            -side * 0.42,
+            dark,
+            side * w * 0.26,
+            h * 0.13,
+            side * gait,
+            w * 0.31,
+            h * 0.26,
+            w * 0.45,
           )
-        break
-      case 'leaper':
-        this.part('drum', c, 0, h * 0.51, 0, w * 0.68, h * 0.52, w * 0.7)
-        for (const side of [-1, 1])
-          this.part(
-            'plate',
-            c,
-            side * w * 0.31,
-            h * 0.23,
-            w * 0.02,
-            w * 0.23,
-            h * 0.52,
-            w * 0.33,
-            side * (warning ? 0.68 : 0.24) + gait,
-          )
-        break
-      case 'shooter':
-        this.part('plate', c, 0, h * 0.46, 0, w, h * 0.48, w * 0.73)
-        this.part(
-          'plate',
-          dark,
-          w * 0.4,
-          h * 0.56,
-          w * 0.46,
-          w * 0.38,
-          h * 0.17,
-          w * 1.4,
-        )
-        this.part(
-          'plate',
-          glow,
-          w * 0.4,
-          h * 0.56,
-          w * 1.14,
-          w * 0.27,
-          h * 0.11,
-          w * 0.07,
-        )
-        break
-      case 'tank':
-        this.part('drum', dark, 0, h * 0.3, 0, w, h * 0.52, w)
-        this.part(
-          'plate',
-          c,
-          0,
-          h * 0.47,
-          w * 0.29,
-          w * 1.05,
-          h * 0.51,
-          w * 0.43,
-        )
-        this.part(
-          'core',
-          0xffc647,
-          0,
-          h * 0.53,
-          -w * 0.51,
-          w * 0.48,
-          w * 0.48,
-          w * 0.48,
-        )
-        break
-      case 'support':
-        this.part('core', c, 0, h * 0.45, 0, w, h * 0.69, w)
-        this.part('ring', c, 0, h * 0.65, 0, w * 1.55, 1, w * 1.55)
-        break
     }
-    if (e.spec.kind !== 'leaper')
-      for (const side of [-1, 1])
-        this.part(
-          'plate',
-          dark,
-          side * w * 0.26,
-          h * 0.13,
-          side * gait,
-          w * 0.31,
-          h * 0.26,
-          w * 0.45,
-        )
     if (warning && (e.attack === 'bolt' || e.attack === 'fan')) {
       const yaw = this.yaw
-      for (const angle of e.attack === 'fan'
-        ? hostileTuning.bossFans[
-            Number(e.wave >= hostileTuning.bossFanUpgradeWave)
-          ]
-        : [0]) {
+      for (const angle of e.attack === 'fan' ? fanAngles(e.wave) : [0]) {
         this.yaw = yaw + angle
         this.part(
           'plate',
@@ -236,10 +190,42 @@ export class HordeView {
       )
     if (warning) this.part('core', 0xffe674, 0, h * 1.15, 0, 0.19, 0.42, 0.19)
   }
-  draw(horde: Horde | undefined, now: number, alpha: number) {
+  draw(
+    horde: Horde | undefined,
+    now: number,
+    alpha: number,
+    camera?: T.Camera,
+  ) {
+    if (camera) {
+      camera.updateMatrixWorld()
+      this.frustum.setFromProjectionMatrix(
+        this.clip.multiplyMatrices(
+          camera.projectionMatrix,
+          camera.matrixWorldInverse,
+        ),
+      )
+    }
     for (const mesh of this.batches.values()) mesh.count = 0
+    for (const [e, visual] of this.visuals) {
+      if (horde?.entities.get(e.id) === e) continue
+      visual.root.removeFromParent()
+      visual.dispose()
+      this.visuals.delete(e)
+    }
     if (horde) {
-      for (const e of horde.entities.values()) this.enemy(e, now, alpha)
+      for (const e of horde.entities.values()) {
+        const scale = e.definition.visualRadiusScale
+        if (camera && scale && !e.definition.createVisual) {
+          this.bounds.center.set(
+            e.previous.x + (e.position.x - e.previous.x) * alpha,
+            e.previous.y + (e.position.y - e.previous.y) * alpha,
+            e.previous.z + (e.position.z - e.previous.z) * alpha,
+          )
+          this.bounds.radius = scale * Math.max(e.height, e.radius)
+          if (!this.frustum.intersectsSphere(this.bounds)) continue
+        }
+        this.enemy(e, now, alpha)
+      }
       for (const b of horde.bolts.active) {
         this.origin.copy(b.position)
         this.yaw = 0
@@ -253,6 +239,11 @@ export class HordeView {
     }
   }
   dispose() {
+    for (const visual of this.visuals.values()) {
+      visual.root.removeFromParent()
+      visual.dispose()
+    }
+    this.visuals.clear()
     for (const mesh of this.batches.values()) {
       this.scene.remove(mesh)
       mesh.dispose()
