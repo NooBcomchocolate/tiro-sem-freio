@@ -526,6 +526,11 @@ export const settings = {
     thrustDamage: damage(13),
   },
   mage: {
+    preferredDistance: [4, 5, 4.5, 6, 6] as const,
+    orbitWeight: [0.8, 0.6, 0.35, 0.85, 0.65] as const,
+    rangeMargin: 0.45 * U,
+    recoverySpeed: 0.75,
+    hazardClearance: 0.6 * U,
     fuse: 0.95 * U,
     stripe: [6 * U, 0.85 * U, 0.35] as const,
     pool: [1.15 * U, 2, 0.5, 0.2] as const,

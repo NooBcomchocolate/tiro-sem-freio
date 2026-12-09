@@ -38,6 +38,16 @@ export function prepareMage(c: AttackContext) {
   aim(e, target)
   const at = castPoint(c, slot === 2 ? m.pool[3] : 0)
   if (!at || !horde.space.floorAt(at, 0.16)) return false
+  if (slot === 3) {
+    const escape = Array.from({ length: 8 }, (_, i) => {
+      const angle = (i * Math.PI) / 4
+      return offset(at, vec(Math.cos(angle), 0, Math.sin(angle)), m.ring[2] + U)
+    }).some((point) =>
+      horde.space.floorAt(point, 0.3) &&
+      horde.nav.visible(above(at, 0.24), above(point, 0.24)),
+    )
+    if (!escape) return false
+  }
   e.anchor = at
   if (slot === 1) {
     e.marks = [strip(c, e.position, e.facing, m.stripe[0], m.stripe[1])]

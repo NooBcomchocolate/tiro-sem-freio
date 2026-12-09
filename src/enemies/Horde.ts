@@ -252,7 +252,7 @@ export class Horde {
   ) {
     const dist = planar(e.center, targetCenter)
     const visible = this.nav.visible(e.center, targetCenter)
-    if (visible && e.definition.group === 'melee') {
+    if (visible && (e.definition.group === 'melee' || e.definition.group === 'mage')) {
       e.detour = 0
       e.stuck = 0
     }
@@ -284,6 +284,57 @@ export class Horde {
     const preferred = e.definition.reposition?.(context)
     if (preferred && this.space.canStand(e, preferred)) goal = preferred
     const d = direction(e.center, above(goal, e.height * 0.5))
+    if (e.definition.group === 'mage') {
+      const slot = e.definition.slot!
+      const preferred = settings.mage.preferredDistance[slot] * U
+      const margin = settings.mage.rangeMargin
+      if (visible) {
+        const radial =
+          dist < preferred - margin
+            ? -1
+            : dist > preferred + margin
+              ? 1
+              : (dist - preferred) / margin
+        const lateral =
+          settings.mage.orbitWeight[slot] *
+          (e.phase === 'recover' ? 1.25 : 1)
+        d.x = ahead.x * radial + sideways.x * lateral
+        d.z = ahead.z * radial + sideways.z * lateral
+        const look = offset(e.position, d, e.radius + 0.8 * U)
+        if (!this.space.canStand(e, look) && this.now >= e.orbitAfter) {
+          const opposite = offset(
+            e.position,
+            vec(
+              ahead.x * radial - sideways.x * lateral,
+              0,
+              ahead.z * radial - sideways.z * lateral,
+            ),
+            e.radius + 0.8 * U,
+          )
+          if (this.space.canStand(e, opposite)) {
+            e.orbit *= -1
+            e.orbitAfter = this.now + 0.6
+            d.x = ahead.x * radial - sideways.x * lateral
+            d.z = ahead.z * radial - sideways.z * lateral
+          }
+        }
+      } else {
+        // Keep the navigable route while sliding sideways to regain sight.
+        d.x += sideways.x * 0.45
+        d.z += sideways.z * 0.45
+      }
+      if (slot === 2) {
+        for (const hazard of this.hazards) {
+          if (hazard.owner !== e.id) continue
+          const away = direction(hazard.mark.at, e.center)
+          const clearance = hazard.mark.radius! + settings.mage.hazardClearance
+          if (planar(hazard.mark.at, e.center) < clearance) {
+            d.x += away.x * 1.5
+            d.z += away.z * 1.5
+          }
+        }
+      }
+    }
     if (e.definition.group === 'melee') {
       const margin = settings.chase.margin
       if (visible && dist <= e.definition.range - margin) e.inAttackRange = true
@@ -358,6 +409,7 @@ export class Horde {
       e.phase === 'move' ||
       (e.phase === 'recover' &&
         (e.intent === 'retreat' ||
+          e.definition.group === 'mage' ||
           (e.definition.group === 'melee' && e.definition.slot === 0)))
     const speed = walking
       ? e.speed *
@@ -365,7 +417,9 @@ export class Horde {
         e.slow *
         (e.definition.group === 'melee' && e.inAttackRange
           ? settings.chase.attackSpeed
-          : 1)
+          : e.definition.group === 'mage' && e.phase === 'recover'
+            ? settings.mage.recoverySpeed
+            : 1)
       : 0
     if (!airborne) {
       const dx = e.steering.x * speed - e.velocity.x
