@@ -32,6 +32,7 @@ import {
   scenery,
 } from './Navigation'
 import { Projectiles } from './Projectiles'
+import { muzzle } from './rangers'
 
 export class Horde {
   readonly entities = new Map<string, Enemy>()
@@ -252,7 +253,12 @@ export class Horde {
   ) {
     const dist = planar(e.center, targetCenter)
     const visible = this.nav.visible(e.center, targetCenter)
-    if (visible && (e.definition.group === 'melee' || e.definition.group === 'mage')) {
+    if (
+      visible &&
+      (e.definition.group === 'melee' ||
+        e.definition.group === 'mage' ||
+        e.definition.group === 'ranger')
+    ) {
       e.detour = 0
       e.stuck = 0
     }
@@ -284,6 +290,43 @@ export class Horde {
     const preferred = e.definition.reposition?.(context)
     if (preferred && this.space.canStand(e, preferred)) goal = preferred
     const d = direction(e.center, above(goal, e.height * 0.5))
+    if (e.definition.group === 'ranger') {
+      const slot = e.definition.slot!
+      const tuning = settings.rangerMovement
+      const preferredRange = tuning.preferredDistance[slot] * U
+      const clearShot = visible && this.nav.visible(muzzle(e), targetCenter)
+      if (clearShot) {
+        const radial = Math.max(
+          -1,
+          Math.min(1, (dist - preferredRange) / tuning.rangeMargin),
+        )
+        const lateral =
+          tuning.orbitWeight[slot] * (e.phase === 'recover' ? 1.3 : 1)
+        d.x = ahead.x * radial + sideways.x * lateral
+        d.z = ahead.z * radial + sideways.z * lateral
+        const look = offset(e.position, d, e.radius + U)
+        if (!this.space.canStand(e, look) && this.now >= e.orbitAfter) {
+          const alternate = offset(
+            e.position,
+            vec(
+              ahead.x * radial - sideways.x * lateral,
+              0,
+              ahead.z * radial - sideways.z * lateral,
+            ),
+            e.radius + U,
+          )
+          if (this.space.canStand(e, alternate)) {
+            e.orbit *= -1
+            e.orbitAfter = this.now + 0.6
+            d.x = ahead.x * radial - sideways.x * lateral
+            d.z = ahead.z * radial - sideways.z * lateral
+          }
+        }
+      } else {
+        d.x += sideways.x * tuning.blockedSideWeight
+        d.z += sideways.z * tuning.blockedSideWeight
+      }
+    }
     if (e.definition.group === 'mage') {
       const slot = e.definition.slot!
       const preferred = settings.mage.preferredDistance[slot] * U
@@ -410,6 +453,7 @@ export class Horde {
       (e.phase === 'recover' &&
         (e.intent === 'retreat' ||
           e.definition.group === 'mage' ||
+          e.definition.group === 'ranger' ||
           (e.definition.group === 'melee' && e.definition.slot === 0)))
     const speed = walking
       ? e.speed *
@@ -419,6 +463,8 @@ export class Horde {
           ? settings.chase.attackSpeed
           : e.definition.group === 'mage' && e.phase === 'recover'
             ? settings.mage.recoverySpeed
+            : e.definition.group === 'ranger' && e.phase === 'recover'
+              ? settings.rangerMovement.recoverySpeed
             : 1)
       : 0
     if (!airborne) {
