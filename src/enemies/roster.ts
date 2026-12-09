@@ -537,6 +537,13 @@ export const settings = {
     ring: [0.7 * U, 0.55 * U, 3.8 * U, 0.8] as const,
     cross: [7 * U, 0.83 * U, 0.42] as const,
   },
+  rangerMovement: {
+    preferredDistance: [5, 5, 3.5, 8, 6] as const,
+    orbitWeight: [0.45, 0.8, 0.8, 0.45, 0.9] as const,
+    rangeMargin: 0.45 * U,
+    recoverySpeed: 0.85,
+    blockedSideWeight: 0.65,
+  },
   support: {
     heal: [0.06, 0.4, 3] as const,
     shield: [0.2, 3] as const,
