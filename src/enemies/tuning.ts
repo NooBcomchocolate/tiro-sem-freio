@@ -6,23 +6,8 @@ export const hostileTuning = {
   healthGrowth: 0.025,
   powerGrowth: 0.08,
   speedGrowth: 0.04,
-  spawnWarning: 0.8,
-  auraRadius: 9,
-  auraPower: 1.3,
-  auraDuration: 2.5,
-  armorDot: -0.45,
-  armorHeight: 0.74,
   growthInterval: 5,
-  armorFactor: 0.4,
-  weakFactor: 2.5,
-  boltSpeed: 11,
-  boltLife: 4,
-  bossRange: 26,
-  bossFans: [
-    [-0.29, 0, 0.29],
-    [-0.4, -0.2, 0, 0.2, 0.4],
-  ],
-  bossFanUpgradeWave: 20,
+  spawnWarning: 0.8,
   directRange: 4,
   fallLimit: 35,
   floorProbe: 32,
@@ -32,19 +17,10 @@ export const hostileTuning = {
   detourDuration: 0.8,
   decisionOffset: 0.007,
   spawnClearance: 2,
-  leapMinSpeed: 5,
-  leapMaxSpeed: 15,
-  leapGrace: 0.45,
-  leapTime: 0.82,
   gravity: 24,
   decisionInterval: 0.2,
-  retreatDistance: 6,
-  meleeTolerance: 0.35,
-  leapContact: 1.55,
   separation: 1.4,
 }
 
 export const rankScale = (rank: string) =>
   rank === 'boss' ? 1.4 : rank === 'elite' ? 1.13 : 1
-export const fanAngles = (wave: number) =>
-  hostileTuning.bossFans[Number(wave >= hostileTuning.bossFanUpgradeWave)]

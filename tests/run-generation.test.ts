@@ -5,7 +5,7 @@ import {
   waveTuning as t,
   waveEvents,
 } from '../src/waves/WaveDirector'
-import { archetypes, type Spawn } from '../src/enemies/catalog'
+import { archetypes, kinds, type Spawn } from '../src/enemies/catalog'
 import { Build } from '../src/roguelike/Build'
 import { cards, cardIds } from '../src/roguelike/catalog'
 import { Health } from '../src/survival/Health'
@@ -53,6 +53,17 @@ describe('geração', () => {
     const first = waves('solar')
     expect(waves('solar')).toEqual(first)
     expect(waves('outra')).not.toEqual(first)
+    const generated = first.flatMap(([, composition]) => composition as Spawn[])
+    expect(new Set(generated.map((e) => e.kind))).toEqual(new Set(kinds))
+    expect(
+      generated.filter((e) => e.rank === 'boss').map((e) => e.kind),
+    ).toEqual([
+      'heroi_trinca',
+      'heroi_marechal',
+      'heroi_rebatedor',
+      'heroi_ampulheta',
+      'heroi_regente',
+    ])
   })
   it('oferece cartas únicas e pondera raridade antes da quantidade de cartas', () => {
     const b = new Build(),

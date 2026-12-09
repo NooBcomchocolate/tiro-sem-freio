@@ -69,6 +69,9 @@ export class CapsuleWorld {
     this.motor.enableSnapToGround(p.snap)
     this.teleport(arena.spawn)
   }
+  surfaceId(handle: number) {
+    return this.colliders.get(handle)
+  }
   get playerCollider() {
     return this.collider
   }

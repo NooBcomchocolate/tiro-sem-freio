@@ -36,7 +36,7 @@ it('adiciona, substitui e remove definições entre runs com onda, disparo, draf
   const content: RunContent = {
     enemies: {
       fixture: {
-        ...archetypes.rusher,
+        ...archetypes.perseguidor,
         cost: 6,
         hp: 1,
         decide: () => ({ intent: 'hold', attack: 'pulse' }),

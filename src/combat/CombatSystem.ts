@@ -86,14 +86,23 @@ export class CombatSystem {
       })),
       ammo,
     }
-    this.lastTrace = trace
-    this.events.emit('WEAPON_FIRED', trace)
+    const intercepted = path.targets.some(
+      ({ target }) => target.interceptsOverflow,
+    )
+    const emit = (resolved: ShotTrace) => {
+      this.lastTrace = resolved
+      this.events.emit('WEAPON_FIRED', resolved)
+    }
+    if (!intercepted) emit(trace)
     const action = new DamageAction(
       'shot:' + context.id,
       'player',
       definition.id,
     )
     const impacts: DamageResult[] = []
+    let penetrationIndex = 0
+    let carry: number | undefined
+    let spent = 0
     for (const [index, target] of path.targets.entries()) {
       const impact = trace.targets[index]
       const result = this.damage.apply(action, {
@@ -102,21 +111,44 @@ export class CombatSystem {
           source: action.root,
           impact,
           shot: context,
-          penetrationIndex: index,
+          penetrationIndex,
         },
         target: target.target,
         region: target.region,
-        base: definition.damage,
-        kinetic: context.kinetic,
-        perfect,
+        base: carry ?? definition.damage,
+        kinetic: carry === undefined ? context.kinetic : undefined,
+        perfect: carry === undefined ? perfect : undefined,
         headshot: definition.critical,
-        retention: definition.retention,
+        retention: carry === undefined ? definition.retention : 1,
       })
+      spent++
       if (result) impacts.push(result)
+      if (target.target.interceptsOverflow) {
+        carry = result ? result.finalDamage - result.applied : 0
+        if (carry <= 0) break
+      } else {
+        carry = undefined
+        penetrationIndex++
+      }
     }
+    const resolved =
+      intercepted && spent < trace.targets.length
+        ? {
+            ...trace,
+            targets: trace.targets.slice(0, spent),
+            end: trace.targets[spent - 1].position,
+            surface: null,
+          }
+        : trace
+    if (intercepted) emit(resolved)
     this.lastDamage = impacts
     for (const modifier of this.weapon.modifiers)
-      modifier.afterShot?.({ trace, impacts, action, damage: this.damage })
+      modifier.afterShot?.({
+        trace: resolved,
+        impacts,
+        action,
+        damage: this.damage,
+      })
   }
 
   reset() {

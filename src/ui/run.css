@@ -222,3 +222,8 @@
     min-height: 100px;
   }
 }
+
+.run-hud .boss-status {
+  display: grid;
+  gap: 0.25rem;
+}

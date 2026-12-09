@@ -58,8 +58,13 @@ export class WaveDirector {
     this.queue = []
     this.cursor = 0
     this.timer = 0
-    const boss = available.find((k) => this.roster[k].boss)
-    const elites = available.filter(
+    const encounters = available.filter((k) => this.roster[k].group === 'heroi')
+    const bossIndex = Math.floor(this.wave / t.bossEvery) - 1
+    const boss = encounters.length
+      ? encounters[Math.max(0, bossIndex) % encounters.length]
+      : available.find((k) => this.roster[k].boss)
+    const normal = available.filter((k) => this.roster[k].group !== 'heroi')
+    const elites = normal.filter(
       (k) => this.roster[k].cost + t.eliteExtra <= remaining,
     )
     if (boss && remaining >= t.bossCost && this.wave % t.bossEvery === 0) {
@@ -70,14 +75,19 @@ export class WaveDirector {
       this.queue.push({ kind, rank: 'elite' })
       remaining -= this.roster[kind].cost + t.eliteExtra
     }
-    // Guarantee the debut when budget permits.
-    const debut = available.find((k) => this.roster[k].wave === this.wave)
-    if (debut && remaining >= this.roster[debut].cost) {
+    for (const debut of normal.filter(
+      (k) => this.roster[k].wave === this.wave,
+    )) {
+      if (
+        remaining < this.roster[debut].cost ||
+        this.queue.some((spawn) => spawn.kind === debut)
+      )
+        continue
       this.queue.push({ kind: debut, rank: 'normal' })
       remaining -= this.roster[debut].cost
     }
     while (remaining > 0) {
-      const options = available.filter((k) => this.roster[k].cost <= remaining)
+      const options = normal.filter((k) => this.roster[k].cost <= remaining)
       if (!options.length) break
       const weights = options.map((k) =>
         k === special?.favored ? t.eventWeight : 1,

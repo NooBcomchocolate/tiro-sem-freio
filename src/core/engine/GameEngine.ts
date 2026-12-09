@@ -504,14 +504,31 @@ export class GameEngine {
   private runDiagnostics() {
     const r = this.session!.run!,
       n = r.horde.entities.size,
-      bolts = r.horde.bolts.active.size
+      bolts = r.horde.bolts.active.size,
+      objects = r.horde.objects.size,
+      hazards = r.horde.hazards.size
     return [
       n +
         ' hostis · ' +
         bolts +
         ' projéteis · ' +
-        (n + bolts + 1) +
-        ' entidades',
+        objects +
+        ' objetos · ' +
+        hazards +
+        ' áreas',
+      ...[...r.horde.entities.values()].flatMap((e) =>
+        e.encounter
+          ? [
+              e.definition.name +
+                ' · ' +
+                e.encounter.progress.label +
+                ' ' +
+                e.encounter.progress.count +
+                '/' +
+                e.encounter.progress.total,
+            ]
+          : [],
+      ),
       'IA ' +
         r.aiMs.toFixed(2) +
         ' ms · física ' +

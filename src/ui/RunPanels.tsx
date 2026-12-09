@@ -47,14 +47,31 @@ export function RunHud({ run, pulse }: { run: Run; pulse: number }) {
         </div>
         <progress aria-label="Vida" max={run.max} value={run.hp} />
         {run.boss && (
-          <label>
-            {run.bossName.toUpperCase()}{' '}
-            <progress
-              aria-label="Vida do boss"
-              value={run.boss.hp}
-              max={run.boss.max}
-            />
-          </label>
+          <div className="boss-status">
+            <label>
+              {run.bossName.toUpperCase()}{' '}
+              <progress
+                aria-label="Vida do boss"
+                value={run.boss.hp}
+                max={run.boss.max}
+              />
+            </label>
+            {run.boss.objective && (
+              <span aria-label="Objetivo do chefe">
+                {run.boss.objective.state === 'exposed'
+                  ? 'Núcleo exposto · ' +
+                    run.boss.objective.time.toFixed(1) +
+                    ' s'
+                  : run.boss.objective.state === 'restoring'
+                    ? 'Restaurando blindagem'
+                    : run.boss.objective.label +
+                      ' · ' +
+                      run.boss.objective.count +
+                      '/' +
+                      run.boss.objective.total}
+              </span>
+            )}
+          </div>
         )}
       </div>
       {run.hurt && pulse > 0 && (

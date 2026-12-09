@@ -3,8 +3,9 @@ import { initPhysics, CapsuleWorld } from '../src/physics/CapsuleWorld'
 import { solarYard } from '../src/world/arenas/solarYard'
 import { Horde } from '../src/enemies/Horde'
 import { Random } from '../src/run/Random'
-import { kinds } from '../src/enemies/catalog'
+import { archetypes, kinds } from '../src/enemies/catalog'
 beforeAll(initPhysics)
+const fieldRoster = kinds.filter((id) => !archetypes[id].boss)
 it('mantém e libera 96 hostis no mesmo mundo sem teto de entidades', () => {
   const physics = new CapsuleWorld(solarYard),
     boxes = new Map()
@@ -18,7 +19,11 @@ it('mantém e libera 96 hostis no mesmo mundo sem teto de entidades', () => {
     const samples: number[] = []
     for (let i = 0; i < 96; i++) {
       const p = horde.nav.reachable[(i * 71) % horde.nav.reachable.length].at
-      horde.create({ kind: kinds[i % 5], rank: 'normal' }, 16, p)
+      horde.create(
+        { kind: fieldRoster[i % fieldRoster.length], rank: 'normal' },
+        16,
+        p,
+      )
     }
     for (let i = 0; i < 360; i++) {
       const start = performance.now()
@@ -57,7 +62,7 @@ it('recicla vidas e projéteis por dez minutos de tempo simulado', () => {
         if (horde.entities.size >= 16)
           horde.remove(horde.entities.keys().next().value!)
         const id = horde.spawn(
-          { kind: kinds[spawned % 5], rank: 'normal' },
+          { kind: fieldRoster[spawned % fieldRoster.length], rank: 'normal' },
           14,
           physics.feet,
         )
@@ -68,7 +73,15 @@ it('recicla vidas e projéteis por dez minutos de tempo simulado', () => {
     }
     expect(spawned).toBe(400)
     expect(horde.entities.size).toBe(16)
-    expect(boxes.size).toBeLessThanOrEqual(horde.entities.size * 3)
+    const expected = new Set([
+      ...horde.entities.keys(),
+      ...horde.objects.keys(),
+    ])
+    for (const box of boxes.values())
+      expect(expected.has(box.target.id)).toBe(true)
+    expect(boxes.size).toBeLessThanOrEqual(
+      horde.entities.size * 10 + horde.objects.size,
+    )
     for (const bolt of horde.bolts.active) expect(bolt.life).toBeGreaterThan(0)
   } finally {
     horde.dispose()

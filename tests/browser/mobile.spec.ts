@@ -220,7 +220,9 @@ test('mobile combina joystick, dash, ADS e disparo e conserva a recarga ativa na
   const dash = await touch(4, button('Dash'))
 
   await fingers('touchStart', shot)
+  await expect(fire).toHaveAttribute('data-pressed', 'true')
   await fingers('touchCancel')
+  await expect(fire).not.toHaveAttribute('data-pressed', 'true')
   await advance(page, 4)
   await expect(ammo).toHaveText('5')
 

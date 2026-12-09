@@ -27,6 +27,7 @@ export interface DamageContext {
   impact: Impact
   shot?: ShotContext
   penetrationIndex: number
+  region?: HitRegion
 }
 
 export interface DamageModifier {
@@ -39,6 +40,7 @@ export interface DamageReceiver {
   readonly id: string
   readonly life: number
   health: number
+  readonly interceptsOverflow?: boolean
   readonly defense?: readonly DamageModifier[]
 }
 

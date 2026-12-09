@@ -73,14 +73,16 @@ export class Hitscan {
     )
     const unique = new Set<string>()
     const targets: TargetImpact[] = []
+    let slots = 0
     for (const hit of hits) {
-      if (targets.length >= limit) break
+      if (slots >= limit) break
       if (unique.has(hit.target.id)) continue
       unique.add(hit.target.id)
       targets.push(hit)
+      if (!hit.target.interceptsOverflow) slots++
     }
 
-    if (targets.length >= limit && targets.length > 0)
+    if (slots >= limit && targets.length > 0)
       return {
         targets,
         surface: null,

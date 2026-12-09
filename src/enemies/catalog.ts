@@ -1,8 +1,23 @@
-import { armorRegions, frontalDefense } from './armor'
+import type { DamageModifier } from '../combat/damage/contracts'
+import type { ExtraRegion } from './armor'
 import type { Enemy } from './Enemy'
-import { bossBehavior, behaviors, type Behavior } from './behaviors'
-import { attacks, type AttackHandler } from './attacks'
-import { models, type Model, type EnemyVisual } from './models'
+import type { Vec3 } from '../shared/math'
+import { canonicalBehavior, type Behavior } from './behaviors'
+import type { AttackContext, AttackHandler } from './attacks'
+import { melee, prepareMelee } from './melees'
+import { mage, prepareMage } from './mages'
+import { ranger, prepareRanger } from './rangers'
+import { support, prepareSupport, supportPosition } from './support'
+import {
+  tank,
+  prepareTank,
+  tankDefense,
+  tankRegions,
+  tankPosition,
+} from './tanks'
+import { hero, prepareHero, heroDefense, heroRegions } from './heroes'
+import { canonicalModel, type Model, type EnemyVisual } from './models'
+import { arrival, lineup, palettes, type EnemyClass } from './roster'
 export { hostileTuning } from './tuning'
 export interface EnemyDefinition {
   hp: number
@@ -12,128 +27,78 @@ export interface EnemyDefinition {
   range: number
   windup: number
   recovery: number
+  interval?: number
   damage: number
   radius: number
   height: number
   color: number
+  name?: string
+  group?: EnemyClass
+  slot?: number
+  largeWarning?: boolean
   bossBehavior?: Behavior
   decide: Behavior
+  prepare?: (c: AttackContext) => boolean
+  reposition?: (c: AttackContext) => Vec3 | undefined
   attacks: Record<string, AttackHandler>
   visualRadiusScale?: number
   model?: Model
   createVisual?: (enemy: Enemy) => EnemyVisual
   standardLegs?: boolean
-  extraRegions?: typeof armorRegions
-  defense?: typeof frontalDefense
+  extraRegions?: (enemy: Enemy) => ExtraRegion[]
+  defense?: (enemy: Enemy) => DamageModifier[]
   bossName?: string
   boss?: boolean
   event?: string
 }
-export const archetypes: Record<string, EnemyDefinition> = {
-  rusher: {
-    bossBehavior,
-    decide: behaviors.rusher,
-    visualRadiusScale: 4,
-    model: models.rusher,
-    attacks,
-    event: 'Invasão de Rushers',
-    standardLegs: true,
-    hp: 100,
-    cost: 1,
-    wave: 1,
-    speed: 6.1,
-    range: 1.8,
-    windup: 0.44,
-    recovery: 0.85,
-    damage: 10,
-    radius: 0.44,
-    height: 1.55,
-    color: 0xdc4937,
-  },
-  leaper: {
-    bossBehavior,
-    decide: behaviors.leaper,
-    visualRadiusScale: 4,
-    model: models.leaper,
-    attacks,
-    event: 'Incursão de Leapers',
-    hp: 150,
-    cost: 2,
-    wave: 3,
-    speed: 4.2,
-    range: 10,
-    windup: 0.65,
-    recovery: 1.35,
-    damage: 17,
-    radius: 0.43,
-    height: 1.95,
-    color: 0xf6ae31,
-  },
-  shooter: {
-    bossBehavior,
-    decide: behaviors.shooter,
-    visualRadiusScale: 4,
-    model: models.shooter,
-    attacks,
-    event: 'Cerco de Shooters',
-    standardLegs: true,
-    hp: 100,
-    cost: 3,
-    wave: 5,
-    speed: 3.5,
-    range: 24,
-    windup: 0.85,
-    recovery: 1.8,
-    damage: 13,
-    radius: 0.48,
-    height: 1.8,
-    color: 0x369cdc,
+
+const classes = {
+  melee: { prepare: prepareMelee, attacks: { primary: melee } },
+  mage: { prepare: prepareMage, attacks: { primary: mage } },
+  ranger: { prepare: prepareRanger, attacks: { primary: ranger } },
+  suporte: {
+    prepare: prepareSupport,
+    attacks: { primary: support },
+    reposition: supportPosition,
   },
   tank: {
-    bossBehavior,
-    decide: behaviors.tank,
-    visualRadiusScale: 4,
-    model: models.tank,
-    attacks,
-    event: 'Formação blindada',
-    standardLegs: true,
-    extraRegions: armorRegions,
-    defense: frontalDefense,
-    bossName: 'Bastião',
-    boss: true,
-    hp: 600,
-    cost: 5,
-    wave: 7,
-    speed: 2.7,
-    range: 2.7,
-    windup: 0.95,
-    recovery: 1.8,
-    damage: 30,
-    radius: 0.8,
-    height: 2.6,
-    color: 0x8b929b,
+    prepare: prepareTank,
+    attacks: { primary: tank },
+    defense: tankDefense,
+    extraRegions: tankRegions,
+    reposition: tankPosition,
   },
-  support: {
-    bossBehavior,
-    decide: behaviors.support,
-    visualRadiusScale: 4,
-    model: models.support,
-    attacks,
-    event: 'Rede de Supports',
-    standardLegs: true,
-    hp: 200,
-    cost: 4,
-    wave: 9,
-    speed: 4.1,
-    range: 10,
-    windup: 0.65,
-    recovery: 1.8,
-    damage: 5,
-    radius: 0.5,
-    height: 1.7,
-    color: 0xb07ce0,
+  heroi: {
+    prepare: prepareHero,
+    attacks: { primary: hero },
+    defense: heroDefense,
+    extraRegions: heroRegions,
   },
 }
+
+export const archetypes: Record<string, EnemyDefinition> = Object.fromEntries(
+  Object.entries(lineup).map(([id, data]) => [
+    id,
+    {
+      ...data,
+      ...classes[data.group],
+      decide: canonicalBehavior,
+      model: canonicalModel,
+      visualRadiusScale: 2.5,
+      wave: arrival[data.group][data.slot],
+      cost: 1 + data.slot + Number(data.group === 'tank') * 2,
+      color: palettes[data.group][0],
+      boss: data.group === 'heroi',
+      bossName: data.group === 'heroi' ? data.name : undefined,
+      largeWarning:
+        data.group === 'mage' || (data.group === 'ranger' && data.slot >= 3),
+      event:
+        data.slot === 0 && data.group !== 'heroi'
+          ? 'Incursão de ' + data.name
+          : undefined,
+    },
+  ]),
+)
 export type Kind = string
 export const kinds = Object.keys(archetypes)
 export type Rank = 'normal' | 'elite' | 'boss'

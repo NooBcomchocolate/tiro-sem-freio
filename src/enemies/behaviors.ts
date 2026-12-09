@@ -1,5 +1,5 @@
-import { hostileTuning } from './tuning'
 import type { Attack, Enemy, Intent } from './Enemy'
+import { meleeIds, settings, U } from './roster'
 interface Decision {
   intent: Intent
   attack?: Attack
@@ -9,43 +9,85 @@ export type Behavior = (
   distance: number,
   visible: boolean,
 ) => Decision
-const melee: Behavior = (e, d, v) =>
+
+const bands = {
+  melee: [
+    [0, 0],
+    [2, 5],
+    [0, 0],
+    [1.2, 2.8],
+    [1, 2],
+  ],
+  mage: [
+    [3, 5],
+    [4, 6],
+    [3, 6],
+    [4, 6],
+    [4, 7],
+  ],
+  ranger: [
+    [4, 6],
+    [4, 6],
+    [2.5, 4],
+    [6, 9],
+    [4, 7],
+  ],
+  suporte: [
+    [2, 4],
+    [3, 5],
+    [3, 5],
+    [3, 5],
+    [3, 6],
+  ],
+  tank: [
+    [0, 0],
+    [0, 0],
+    [0, 0],
+    [0, 0],
+    [0, 0],
+  ],
+  heroi: [
+    [3, 5],
+    [2.5, 3.5],
+    [2.5, 6],
+    [4, 6],
+    [4, 7],
+  ],
+}
+export const canonicalBehavior: Behavior = (e, distance, visible) => {
+  const { group, slot, range } = e.definition
+  if (!group || slot === undefined) return { intent: 'chase' }
+  const [min, max] = bands[group][slot]
+  const minimum =
+    settings.minimumRange[e.spec.kind as keyof typeof settings.minimumRange] ??
+    0
+  const margin = e.intent === 'retreat' ? settings.chase.margin : 0
+  const intent =
+    !visible || distance > max * U + margin
+      ? 'chase'
+      : distance < min * U + margin
+        ? 'retreat'
+        : 'orbit'
+  const withoutSight = group === 'suporte' || e.spec.kind === 'ranger_prisma'
+  const attack =
+    (visible || withoutSight) && distance <= range && distance >= minimum
+  return {
+    intent,
+    attack: attack || group === 'suporte' ? 'primary' : undefined,
+  }
+}
+export const minionBehavior: Behavior = (e, d, v) =>
   d <= e.definition.range && v
-    ? { intent: 'hold', attack: 'melee' }
+    ? { intent: 'hold', attack: 'primary' }
     : { intent: 'chase' }
-export const behaviors: Record<string, Behavior> = {
-  rusher: melee,
-  tank: melee,
-  leaper: (e, d, v) =>
-    v && d < e.definition.range
-      ? { intent: 'hold', attack: 'leap' }
-      : { intent: 'chase' },
-  shooter: (e, d, v) =>
-    !v || d > e.definition.range
-      ? { intent: 'chase' }
-      : d < hostileTuning.retreatDistance
-        ? { intent: 'retreat', attack: 'bolt' }
-        : { intent: 'hold', attack: 'bolt' },
-  support: (e, d) => ({
-    intent: d < e.definition.range ? 'retreat' : 'chase',
-    attack: 'aura',
-  }),
-}
-export const bossBehavior: Behavior = (e, dist, visible) => {
-  if (
-    e.definition.attacks.fan &&
-    visible &&
-    dist < hostileTuning.bossRange &&
-    (dist > e.definition.range || e.attacks % 2 === 0)
-  )
-    return { intent: 'hold', attack: 'fan' } as const
-  return e.definition.decide(e, dist, visible)
-}
 
 export function decide(e: Enemy, dist: number, visible: boolean) {
   const behavior =
     e.spec.rank === 'boss'
       ? (e.definition.bossBehavior ?? e.definition.decide)
       : e.definition.decide
-  return behavior(e, dist, visible)
+  const decision = behavior(e, dist, visible)
+  if (e.spec.kind === meleeIds[4] && visible && dist <= 2 * U)
+    decision.intent = 'orbit'
+  return decision
 }

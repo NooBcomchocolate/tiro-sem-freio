@@ -72,3 +72,34 @@ test('remoção pela composição de inicialização', async ({ page }) => {
   ).toBeVisible()
   await expect(page.getByLabel('Seleção de cartas')).toHaveCount(0)
 })
+
+test('carrega e renderiza os cinco GLBs canônicos pela sobrevivência', async ({
+  page,
+}) => {
+  const models = new Set<string>(),
+    errors: string[] = []
+  page.on('pageerror', (error) => errors.push(error.message))
+  page.on('console', (msg) => {
+    if (msg.type() === 'error' && msg.text().includes('Modelo melee'))
+      errors.push(msg.text())
+  })
+  page.on('response', (response) => {
+    const match = response
+      .url()
+      .match(
+        /\/(Avancador|Duelista|Investidor|Perseguidor|Saltador)(?:-[^/]+)?\.glb$/,
+      )
+    if (match && response.ok()) models.add(match[1])
+  })
+  await installArenaClock(page)
+  await page.goto(url + '?variant=melees')
+  await page.getByRole('combobox', { name: 'Arena' }).selectOption('fixture')
+  await page.getByRole('button', { name: 'Sobrevivência', exact: true }).tap()
+  await expect(page.getByLabel('Vida', { exact: true })).toBeVisible()
+  for (let i = 0; i < 9 && models.size < 5; i++) await advance(page, 24)
+  await expect
+    .poll(() => [...models].sort())
+    .toEqual(['Avancador', 'Duelista', 'Investidor', 'Perseguidor', 'Saltador'])
+  await advance(page, 12)
+  expect(errors).toEqual([])
+})

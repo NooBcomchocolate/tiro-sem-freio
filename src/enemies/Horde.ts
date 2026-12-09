@@ -6,6 +6,19 @@ import { vec, unitXZ, type Vec3 } from '../shared/math'
 import { Random } from '../run/Random'
 import { waveTuning } from '../waves/tuning'
 import { Enemy } from './Enemy'
+import { EnemySpace } from './EnemySpace'
+import {
+  aim,
+  direction,
+  offset,
+  planar,
+  type AttackContext,
+  type Mark,
+} from './attacks'
+import { FieldObject, type Hazard, type ObjectKind } from './objects'
+import { createEncounter } from './heroes'
+import { settings, U } from './roster'
+import type { GameEvents } from '../core/events'
 import { decide } from './behaviors'
 import { rankScale } from './tuning'
 import { archetypes, hostileTuning as t, type Spawn } from './catalog'
@@ -23,13 +36,21 @@ import { Projectiles } from './Projectiles'
 export class Horde {
   readonly entities = new Map<string, Enemy>()
   readonly nav: NavigationField
+  readonly space: EnemySpace
   private spawnNodes: readonly Vec3[]
   readonly bolts: Projectiles
   private motor: R.KinematicCharacterController
   private sequence = 0
+  readonly objects = new Map<string, FieldObject>()
+  readonly hazards = new Set<Hazard>()
+  private flashes: { mark: Mark; end: number; owner: string }[] = []
+  now = 0
+  poolDamageAfter = 0
+  private marks = new Set<Enemy>()
   private fieldTimer = 0
   private floor = new R.Ray(vec(), vec(0, -1, 0))
   private ball = new R.Ball(1)
+  private hulls = new Map<number, Enemy>()
   constructor(
     private physics: CapsuleWorld,
     private arena: Arena,
@@ -37,6 +58,7 @@ export class Horde {
     private random: Random,
     private roster = archetypes,
     private spawnDistance = waveTuning.spawnDistance,
+    private sound?: (event: GameEvents['ENEMY_SOUND']) => void,
   ) {
     this.nav =
       arena.navigation?.create?.(physics, arena) ??
@@ -51,15 +73,33 @@ export class Horde {
           ),
         )
       : nodes.map((n) => n.at)
-    this.bolts = new Projectiles(physics)
+    this.bolts = new Projectiles(physics, (id) => {
+      const e = id && this.entities.get(id)
+      if (e) this.signal(e, 'ricochet')
+    })
+    this.space = new EnemySpace(
+      physics,
+      arena,
+      this.nav,
+      this.bolts,
+      (at, radius) => this.nearby(at, radius),
+      () => this.objects.values(),
+    )
     this.motor = physics.world.createCharacterController(0.025)
     this.motor.enableSnapToGround(0.25)
   }
   spawn(spec: Spawn, wave: number, player: Vec3) {
     const nodes = this.spawnNodes
     if (!nodes.length) return null
-    const scale = rankScale(spec.rank)
-    const { height, radius } = this.roster[spec.kind]
+    const def = this.roster[spec.kind]
+    if (!def) return null
+    if (
+      def.group === 'heroi' &&
+      [...this.entities.values()].some((e) => e.encounter)
+    )
+      return undefined
+    const scale = def.group ? 1 : rankScale(spec.rank)
+    const { height, radius } = def
     const footprint = new R.Capsule(
       scale * (height / 2 - radius),
       scale * radius,
@@ -90,7 +130,14 @@ export class Horde {
     if (this.entities.size) return undefined
     return fallback ? this.create(spec, wave, fallback).id : null
   }
-  create(spec: Spawn, wave: number, at: Vec3) {
+  create(
+    spec: Spawn,
+    wave: number,
+    at: Vec3,
+    definition = this.roster[spec.kind],
+    owner?: string,
+  ) {
+    if (!definition) throw Error('Inimigo não cadastrado: ' + spec.kind)
     const life = ++this.sequence,
       id = 'hostile-' + life
     const e = new Enemy(
@@ -101,36 +148,50 @@ export class Horde {
       wave,
       this.physics.world,
       this.boxes,
-      this.roster[spec.kind],
+      definition,
     )
+    e.owner = owner
     this.entities.set(id, e)
+    this.hulls.set(e.hull.handle, e)
+    if (definition.group === 'heroi') e.encounter = createEncounter(e, this)
     return e
   }
   remove(id: string) {
     const enemy = this.entities.get(id)
     if (enemy) {
-      enemy.dispose()
       this.entities.delete(id)
+      this.hulls.delete(enemy.hull.handle)
+      this.marks.delete(enemy)
+      enemy.encounter?.dispose()
+      this.flashes = this.flashes.filter((flash) => flash.owner !== id)
+      for (const obj of this.objects.values())
+        if (obj.owner === id) this.removeObject(obj.id)
+      for (const ally of this.entities.values()) {
+        if (ally.barrier?.source === id) ally.barrier = undefined
+        if (ally.healer?.source === id) ally.healer = undefined
+      }
+      enemy.dispose()
     }
   }
   nearby(at: Vec3, radius: number) {
-    const found = new Set<Enemy>()
+    const found: Enemy[] = []
     this.ball.radius = radius
     this.physics.world.intersectionsWithShape(
       at,
       rotation,
       this.ball,
       (c) => {
-        const target = this.boxes.get(c.handle)?.target
-        if (target && target.health > 0) {
-          const e = this.entities.get(target.id)
-          if (e) found.add(e)
-        }
+        const enemy = this.hulls.get(c.handle)
+        if (enemy && enemy.health > 0) found.push(enemy)
         return true
       },
       R.QueryFilterFlags.EXCLUDE_SOLIDS,
+      undefined,
+      undefined,
+      undefined,
+      (collider) => this.hulls.has(collider.handle),
     )
-    return [...found]
+    return found
   }
   visibleNeighbors(at: Vec3, radius: number) {
     return this.nearby(at, radius)
@@ -143,18 +204,43 @@ export class Horde {
           distance(at, a.center) - distance(at, b.center) || a.life - b.life,
       )
   }
-  private steer(e: Enemy, player: Vec3, dist: number, visible: boolean) {
+  private steer(
+    e: Enemy,
+    player: Vec3,
+    dist: number,
+    visible: boolean,
+    context: AttackContext,
+  ) {
     const decision = decide(e, dist, visible)
     e.intent = decision.intent
     const target = this.nav.waypoint(e.position, player, e.detour)
     const direct = visible && dist < t.directRange && !e.detour
-    const aim =
+    const ahead = direction(e.position, player)
+    const sideways = vec(ahead.z * e.orbit, 0, -ahead.x * e.orbit)
+    let goal =
       e.intent === 'retreat' && !e.detour
-        ? this.nav.retreat(e.position, player)
-        : direct
-          ? player
-          : target
-    const d = unitXZ(aim.x - e.position.x, aim.z - e.position.z)
+        ? offset(e.position, ahead, -1.4)
+        : e.intent === 'orbit' && !e.detour
+          ? offset(e.position, sideways, 1.4)
+          : direct
+            ? player
+            : target
+    if (
+      !e.detour &&
+      (e.intent === 'orbit' || e.intent === 'retreat') &&
+      !this.space.canStand(e, goal)
+    ) {
+      if (this.now >= e.orbitAfter) {
+        e.orbit *= -1
+        e.orbitAfter = this.now + 0.45
+      }
+      goal = offset(e.position, sideways, -1.4)
+      if (!this.space.canStand(e, goal))
+        goal = this.nav.retreat(e.position, player)
+    }
+    const preferred = e.definition.reposition?.(context)
+    if (preferred && this.space.canStand(e, preferred)) goal = preferred
+    const d = direction(e.position, goal)
     if (e.intent === 'hold') {
       d.x = 0
       d.z = 0
@@ -164,41 +250,89 @@ export class Horde {
       const x = e.position.x - other.position.x,
         z = e.position.z - other.position.z,
         r = Math.hypot(x, z)
-      if (r > 0 && r < t.separation) {
+      if (r < 0.001) {
+        d.x += e.life < other.life ? -0.5 : 0.5
+      } else if (r < t.separation) {
         const weight = (t.separation - r) / r
         d.x += x * weight
         d.z += z * weight
       }
     }
     e.steering = unitXZ(d.x, d.z)
-    if (e.phase === 'move' && decision.attack) {
-      e.aimPoint = above(player, this.physics.height * 0.5)
-      e.attack = decision.attack
-      e.phase = 'windup'
-      e.timer = e.definition.windup
-      e.facing = unitXZ(player.x - e.position.x, player.z - e.position.z)
-    } else if (e.phase === 'move')
-      e.facing = unitXZ(player.x - e.position.x, player.z - e.position.z)
+    if (
+      e.phase !== 'move' ||
+      !decision.attack ||
+      this.now < e.ready ||
+      (e.encounter && !e.encounter.canAttack)
+    )
+      return
+    if (e.definition.largeWarning && this.marks.size >= 2) return
+    e.aimPoint = context.target
+    e.attack = decision.attack
+    e.interval = e.definition.interval
+    e.recovery = e.definition.recovery
+    e.windupDuration = e.definition.windup
+    e.windupStep = undefined
+    e.anchor = undefined
+    e.marks = []
+    if (e.definition.prepare?.(context) === false) {
+      e.ready = this.now + 0.12
+      return
+    }
+    if (!e.definition.prepare) aim(e, player)
+    e.phase = 'windup'
+    e.timer = e.windupDuration
+    e.actionAt = this.now
+    e.strikePart = 0
+    e.swingAt = Infinity
+    if (e.definition.largeWarning) this.marks.add(e)
+    if (e.timer > 0) this.signal(e, 'warn')
+    else this.attack(context)
   }
-  private attack(e: Enemy, to: Vec3, now: number, hurt: (n: number) => void) {
-    const damage = e.power * (e.buffUntil > now ? t.auraPower : 1)
+  private attack(context: AttackContext) {
+    const e = context.enemy
     e.attacks++
     const handler = e.definition.attacks[e.attack]
     if (!handler) throw Error('Ataque desconhecido: ' + e.attack)
     e.phase = 'recover'
-    e.timer = e.definition.recovery
-    e.attackStep =
-      handler({ enemy: e, horde: this, target: to, damage, now, hurt }) ??
-      undefined
+    e.timer = e.recovery ?? e.definition.recovery
+    this.signal(e, 'strike')
+    e.impactUntil = this.now + 0.13
+    e.swingAt = this.now
+    e.attackStep = handler(context) ?? undefined
+    if (e.phase === 'recover') this.recover(e)
+  }
+  private recover(e: Enemy) {
+    this.cancelAttack(e)
+    e.phase = 'recover'
+    e.timer = e.recovery ?? e.definition.recovery
+  }
+  cancelAttack(e: Enemy) {
+    this.marks.delete(e)
+    e.attackStep = undefined
+    e.windupStep = undefined
+    e.marks = []
   }
   private move(e: Enemy, dt: number, now: number) {
+    if (e.phase === 'attack' && e.definition.group) return
     const airborne = e.phase === 'attack'
     const walking =
       e.phase === 'move' || (e.phase === 'recover' && e.intent === 'retreat')
-    const speed = walking ? e.speed : 0
+    const speed = walking
+      ? e.speed * (e.buffUntil > now ? settings.support.speed[0] : 1) * e.slow
+      : 0
     if (!airborne) {
-      e.velocity.x = e.steering.x * speed
-      e.velocity.z = e.steering.z * speed
+      const dx = e.steering.x * speed - e.velocity.x
+      const dz = e.steering.z * speed - e.velocity.z
+      const scale =
+        e.phase === 'windup'
+          ? 1
+          : Math.min(
+              1,
+              (settings.chase.acceleration * dt) / (Math.hypot(dx, dz) || 1),
+            )
+      e.velocity.x += dx * scale
+      e.velocity.z += dz * scale
     }
     e.velocity.y = Math.max(-t.fallLimit, e.velocity.y - t.gravity * dt)
     const delta = vec(e.velocity.x * dt, e.velocity.y * dt, e.velocity.z * dt)
@@ -212,6 +346,7 @@ export class Horde {
     }
     this.motor.computeColliderMovement(e.hull, delta, scenery)
     const moved = this.motor.computedMovement()
+    e.travel += Math.hypot(moved.x, moved.z)
     p.x += moved.x
     p.y += moved.y
     p.z += moved.z
@@ -229,9 +364,9 @@ export class Horde {
       e.stuck = 0
       e.think = 0
     } else if (e.detour && now >= e.detourUntil && !e.stuck) e.detour = 0
-    e.sync()
   }
   step(dt: number, now: number, hurt: (n: number) => void) {
+    this.now = now
     const player = this.physics.feet,
       to = above(player, this.physics.height * 0.5)
     if ((this.fieldTimer -= dt) <= 0) {
@@ -239,47 +374,183 @@ export class Horde {
       this.fieldTimer = t.decisionInterval
     }
     for (const e of this.entities.values()) {
+      if (e.health <= 0) continue
+      e.now = now
+      if (e.breaks) {
+        this.signal(e, 'break', e.breaks)
+        e.breaks = 0
+      }
+      if (e.barrier && e.barrier.end <= now) e.barrier = undefined
+      e.encounter?.tick(now)
+      if (e.position.y < (this.arena.killY ?? -13)) {
+        const safe = this.space.nearPoint(player, 3 * U, e.radius)
+        if (safe) this.space.teleport(e, safe)
+      }
+      const context = {
+        enemy: e,
+        horde: this,
+        target: to,
+        damage: e.power,
+        now,
+        hurt,
+      }
       Object.assign(e.previous, e.position)
+      Object.assign(e.previousFacing, e.facing)
+      const prior = e.phase
       e.timer -= dt
       if (e.phase === 'spawn' && e.timer > 0) continue
-      if ((e.phase === 'spawn' || e.phase === 'recover') && e.timer <= 0) {
+      if ((e.phase === 'spawn' || e.phase === 'recover') && e.timer <= 1e-8) {
+        if (e.phase === 'recover')
+          e.ready = Math.max(e.ready, now + (e.interval ?? 0))
         e.phase = 'move'
         e.think = 0
       }
-      if (e.phase === 'windup' && e.timer <= 0) this.attack(e, to, now, hurt)
-      if (
-        (e.phase === 'move' || e.phase === 'recover') &&
-        (e.think -= dt) <= 0
-      ) {
-        const dist = distance(e.center, to)
-        this.steer(e, player, dist, this.nav.visible(e.center, to))
-        e.think = t.decisionInterval + (e.life % 5) * t.decisionOffset
+      if (e.phase === 'windup') {
+        e.windupStep?.(to)
+        if (e.timer <= 1e-8) this.attack(context)
       }
-      this.move(e, dt, now)
-      if (e.phase === 'attack') {
-        const finish = e.attackStep?.(
-          {
-            enemy: e,
-            horde: this,
-            target: to,
-            damage: e.power * (e.buffUntil > now ? t.auraPower : 1),
-            now,
-            hurt,
-          },
-          dt,
+      if (e.phase === 'move' || e.phase === 'recover') {
+        aim(
+          e,
+          to,
+          (e.definition.group === 'tank'
+            ? settings.tank.turn
+            : settings.chase.turn) * dt,
         )
-        if (finish || e.timer <= 0) {
-          e.attackStep = undefined
-          e.phase = 'recover'
-          e.timer = e.definition.recovery
+        if ((e.think -= dt) <= 0) {
+          const dist = e.definition.group
+            ? planar(e.center, to)
+            : distance(e.center, to)
+          this.steer(e, player, dist, this.nav.visible(e.center, to), context)
+          e.think = t.decisionInterval + (e.life % 5) * t.decisionOffset
         }
       }
+      this.move(e, dt, now)
+      if (e.phase === 'attack' && prior === 'attack') {
+        const finish = e.attackStep?.(context, dt)
+        if (e.phase === 'attack' && (finish || e.timer <= 1e-8)) this.recover(e)
+      }
+      e.sync()
+    }
+    for (const obj of this.objects.values()) {
+      obj.now = now
+      if (obj.health <= 0 || obj.expires <= now) this.removeObject(obj.id)
+      else obj.tick?.(now)
+    }
+    for (const hazard of this.hazards) {
+      hazard.step(now, to, hurt)
+      if (hazard.end <= now + 1e-8) this.hazards.delete(hazard)
     }
     this.bolts.step(dt, hurt)
+    if (this.flashes.length)
+      this.flashes = this.flashes.filter((flash) => flash.end > now)
+  }
+
+  get playerVelocity() {
+    return this.physics.resolvedVelocity
+  }
+  get playerFeet() {
+    return this.physics.feet
+  }
+  signal(e: Enemy, cue: GameEvents['ENEMY_SOUND']['cue'], index = 0) {
+    if (
+      e.definition.group &&
+      (cue === 'expose' ||
+        cue === 'ricochet' ||
+        planar(e.position, this.physics.feet) < 18 * U)
+    )
+      this.sound?.({
+        group: e.definition.group,
+        slot: e.definition.slot ?? 0,
+        cue,
+        index,
+      })
+  }
+  addObject(
+    owner: Enemy,
+    kind: ObjectKind,
+    at: Vec3,
+    size: Vec3,
+    hp: number,
+    radians = 0,
+    expires = Infinity,
+  ) {
+    const life = ++this.sequence,
+      id = 'hostile-object-' + life
+    const cube = () =>
+      R.ColliderDesc.cuboid(size.x / 2, size.y / 2, size.z / 2)
+        .setTranslation(at.x, at.y, at.z)
+        .setRotation({
+          x: 0,
+          y: Math.sin(radians / 2),
+          z: 0,
+          w: Math.cos(radians / 2),
+        })
+    const desc =
+      kind === 'fuse'
+        ? R.ColliderDesc.ball(size.x / 2).setTranslation(at.x, at.y, at.z)
+        : cube()
+    const collider = this.physics.world.createCollider(desc.setSensor(true))
+    const solid =
+      kind === 'pillar' ? this.physics.world.createCollider(cube()) : undefined
+    const object = new FieldObject(
+      id,
+      life,
+      owner.id,
+      kind,
+      at,
+      size,
+      hp,
+      collider,
+      solid,
+      radians,
+      expires,
+    )
+    if (kind !== 'pillar')
+      this.boxes.set(collider.handle, {
+        target: object,
+        region: { kind: 'body' },
+      })
+    this.objects.set(id, object)
+    return object
+  }
+  removeObject(id: string) {
+    const obj = this.objects.get(id)
+    if (!obj) return
+    this.objects.delete(id)
+    this.boxes.delete(obj.collider.handle)
+    this.physics.world.removeCollider(obj.collider, false)
+    if (obj.solid) this.physics.world.removeCollider(obj.solid, false)
+    for (const e of this.entities.values())
+      if (e.barrier?.source === id) e.barrier = undefined
+  }
+  eliminateAuxiliary(id: string) {
+    const e = this.entities.get(id),
+      object = this.objects.get(id)
+    const owner = e?.owner ?? object?.owner
+    if (!owner) return false
+    if (e) this.remove(id)
+    if (object) this.removeObject(id)
+    const source = this.entities.get(owner)
+    source?.encounter?.eliminated(id)
+    if (source && object?.kind === 'panel') this.signal(source, 'break')
+    return true
+  }
+  flash(e: Enemy, mark: Mark) {
+    this.flashes.push({ mark, end: this.now + 0.15, owner: e.id })
+  }
+  *fieldMarks(): Iterable<Mark> {
+    for (const hazard of this.hazards) yield hazard.mark
+    for (const flash of this.flashes) yield flash.mark
+  }
+  clearThreats() {
+    this.hazards.clear()
+    this.flashes.length = 0
+    this.bolts.active.clear()
   }
   dispose() {
-    for (const e of this.entities.values()) e.dispose()
-    this.entities.clear()
+    for (const id of this.entities.keys()) this.remove(id)
+    this.clearThreats()
     this.nav.dispose?.()
     this.bolts.active.clear()
     this.physics.world.removeCharacterController(this.motor)

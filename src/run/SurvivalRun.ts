@@ -71,6 +71,7 @@ export class SurvivalRun {
       new Random(seed, 'spawns'),
       enemies,
       this.waves.spawnDistance,
+      (signal) => this.events.emit('ENEMY_SOUND', signal),
     )
     this.effects = new CombatUpgrades(this.build, new DamageResolver(events))
     this.director.next()
@@ -84,6 +85,14 @@ export class SurvivalRun {
       feedback: (s) => this.feedback(s),
     })
     this.off = [
+      this.events.on('HIT_CONFIRMED', (r) => {
+        if (r.applied || r.context.source.actorId !== 'player') return
+        const target = this.horde.entities.get(r.entityId)
+        if (target?.encounter) this.feedback('Núcleo blindado')
+        else if (this.horde.objects.get(r.entityId)?.kind === 'anchor')
+          this.feedback('Âncora fechada')
+        else if (target?.barrier) this.feedback('Barreira')
+      }),
       this.events.on('DAMAGE_APPLIED', (r) => {
         const e = this.horde.entities.get(r.entityId)
         if (e?.life !== r.life) return
@@ -99,6 +108,7 @@ export class SurvivalRun {
         }
       }),
       this.events.on('TARGET_ELIMINATED', (r) => {
+        if (this.horde.eliminateAuxiliary(r.entityId)) return
         const e = this.horde.entities.get(r.entityId)
         if (!e || e.life !== r.life || !this.director.eliminated(e.id)) return
         if (e.spec.rank === 'boss') this.bossDefeated = true
@@ -183,7 +193,7 @@ export class SurvivalRun {
         this.end()
         return
       }
-      this.horde.bolts.active.clear()
+      this.horde.clearThreats()
       const hp = this.health.hp
       this.health.heal(survivalTuning.wave)
       this.rewardHealing = this.health.hp - hp
@@ -247,7 +257,13 @@ export class SurvivalRun {
       build: this.build.entries(),
       choices: [...this.choices],
       bossName: this.bossName,
-      boss: boss ? { hp: boss.health, max: boss.max } : null,
+      boss: boss
+        ? {
+            hp: boss.health,
+            max: boss.max,
+            objective: boss.encounter?.progress,
+          }
+        : null,
       hurt: this.elapsed < this.hurtUntil,
       label: this.elapsed < this.labelUntil ? this.label : '',
     }

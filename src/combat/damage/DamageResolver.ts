@@ -90,7 +90,7 @@ export class DamageResolver {
     const beforeDefense = base * kinetic * perfect * regionFactor * penetration
     const finalDamage = Math.max(
       0,
-      applyModifiers(beforeDefense, context, target.defense),
+      applyModifiers(beforeDefense, { ...context, region }, target.defense),
     )
     if (!Number.isFinite(finalDamage)) return null
     const applied = Math.min(finalDamage, target.health)

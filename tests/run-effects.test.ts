@@ -193,7 +193,8 @@ it('atravessa 15 ondas no Pátio e congela entradas, relógios e recompensas na 
     initialBoxes = s.hitboxes.size
   let shots = 0,
     clears = 0,
-    seq = 0
+    seq = 0,
+    defeats = 0
   events.on('WEAPON_FIRED', () => shots++)
   events.on('WAVE_CLEARED', () => clears++)
   for (let wave = 1; wave <= 15; wave++) {
@@ -201,8 +202,14 @@ it('atravessa 15 ondas no Pátio e congela entradas, relógios e recompensas na 
     for (let tick = 0; tick < 9000 && r.phase !== 'draft'; tick++) {
       s.step(idle, 0, 1 / 60)
       for (const e of [...r.horde.entities.values()]) {
+        if (
+          e.spec.kind === 'heroi_trinca' &&
+          e.encounter?.state === 'armored'
+        ) {
+          for (let i = 0; i < 3; i++) e.encounter.claimSeal('selo-' + i, ++seq)
+        }
         const a = new DamageAction('validation:' + ++seq, 'player', 'sniper')
-        resolver.apply(a, {
+        const result = resolver.apply(a, {
           target: e,
           base: 100000,
           region: { kind: 'body' },
@@ -213,6 +220,7 @@ it('atravessa 15 ondas no Pátio e congela entradas, relógios e recompensas na 
             impact: { position: e.center, direction: vec(), normal: vec() },
           },
         })
+        if (result?.eliminated) defeats++
       }
     }
     expect(r.phase).toBe('draft')
@@ -235,7 +243,7 @@ it('atravessa 15 ondas no Pátio e congela entradas, relógios e recompensas na 
     expect(s.combat.time).toBe(time)
     expect(r.choose(r.choices[0], s.player, s.combat.weapon)).toBe(true)
   }
-  expect(r.kills).toBe(seq)
+  expect(r.kills).toBe(defeats)
   expect(r.build.entries().length).toBeGreaterThan(1)
   s.reset()
   expect(s.run!.build.entries()).toEqual([])

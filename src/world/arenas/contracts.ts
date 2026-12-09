@@ -23,6 +23,7 @@ export interface JumpPad extends PadImpulse {
 }
 export interface Arena {
   colliders?: readonly { id: string; create: () => R.ColliderDesc }[]
+  reflectiveBlocks?: readonly string[]
   enemySpawns?: readonly Vec3[]
   navigation?: {
     create?: (physics: CapsuleWorld, arena: Arena) => NavigationField
