@@ -302,6 +302,35 @@ export class Horde {
         d.z += side.z * 0.65
       }
     }
+    if (e.definition.group === 'tank') {
+      const slot = e.definition.slot!
+      if (slot === 1 && preferred) {
+        const guard = direction(e.center, above(preferred, e.height * 0.5))
+        d.x = guard.x
+        d.z = guard.z
+      }
+      if (slot === 3 && visible && dist <= e.definition.range + 0.5 * U) {
+        d.x = ahead.x * 0.45 + sideways.x * 0.55
+        d.z = ahead.z * 0.45 + sideways.z * 0.55
+      }
+      if (slot === 4 && visible && !preferred) {
+        d.x += sideways.x * settings.tank.flankWeight
+        d.z += sideways.z * settings.tank.flankWeight
+        const aheadPoint = offset(e.position, d, settings.tank.wallLookahead)
+        if (!this.space.canStand(e, aheadPoint)) {
+          const left = offset(e.position, sideways, settings.tank.wallLookahead)
+          const right = offset(e.position, sideways, -settings.tank.wallLookahead)
+          if (this.space.canStand(e, left)) {
+            d.x = sideways.x
+            d.z = sideways.z
+          } else if (this.space.canStand(e, right)) {
+            e.orbit *= -1
+            d.x = -sideways.x
+            d.z = -sideways.z
+          }
+        }
+      }
+    }
     if (e.definition.group === 'ranger') {
       const slot = e.definition.slot!
       const tuning = settings.rangerMovement
@@ -489,7 +518,11 @@ export class Horde {
       const dx = e.steering.x * speed - e.velocity.x
       const dz = e.steering.z * speed - e.velocity.z
       const acceleration =
-        e.definition.group === 'melee' && e.definition.slot === 1
+        e.definition.group === 'tank'
+          ? dx * e.velocity.x + dz * e.velocity.z < 0
+            ? settings.tank.braking[e.definition.slot!]
+            : settings.tank.acceleration[e.definition.slot!]
+          : e.definition.group === 'melee' && e.definition.slot === 1
           ? dx * e.velocity.x + dz * e.velocity.z < 0
             ? settings.chase.heavyBraking
             : settings.chase.heavyAcceleration
