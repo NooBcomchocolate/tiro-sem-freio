@@ -60,6 +60,39 @@ for (const [variant, arena, card, max] of [
     )
   })
 }
+test('botão direito no draft não altera a escolha nem abre menu', async ({ page }) => {
+  await installArenaClock(page)
+  await page.goto(url + '?variant=add')
+  await page.getByRole('combobox', { name: 'Arena' }).selectOption('fixture')
+  await page.getByRole('button', { name: 'Sobrevivência', exact: true }).tap()
+  await advance(page, 74)
+  await page.locator('[data-touch="fire"]').tap()
+  await advance(page, 3)
+
+  const panel = page.getByLabel('Seleção de cartas')
+  const cards = panel.locator('.draft-card')
+  const confirm = panel.getByRole('button', { name: 'Confirmar melhoria' })
+  await expect(panel).toBeVisible()
+  await cards.first().click({ button: 'right' })
+  await expect(confirm).toBeDisabled()
+  await cards.first().tap()
+  await cards.nth(1).click({ button: 'right' })
+  await expect(cards.first()).toHaveAttribute('aria-pressed', 'true')
+  await expect(cards.nth(1)).toHaveAttribute('aria-pressed', 'false')
+  expect(
+    await panel.evaluate((element) => {
+      const event = new MouseEvent('contextmenu', { bubbles: true, cancelable: true })
+      element.querySelector('h2')!.dispatchEvent(event)
+      return {
+        prevented: event.defaultPrevented,
+        selection: getComputedStyle(element.querySelector('h2')!).userSelect,
+      }
+    }),
+  ).toEqual({ prevented: true, selection: 'none' })
+  await confirm.tap()
+  await advance(page, 12)
+  await expect(panel).toHaveCount(0)
+})
 test('remoção pela composição de inicialização', async ({ page }) => {
   await installArenaClock(page)
   await page.goto(url + '?variant=remove')

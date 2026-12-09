@@ -53,6 +53,8 @@ O render usa geometrias de baixo número de polígonos em lotes instanciados. Os
 
 Execute `npm run typecheck`, `npm run lint`, `npm test`, `npm run build` e `npm run test:browser`. Com Chromium do sistema, defina `PLAYWRIGHT_CHROMIUM_EXECUTABLE` para o executável. Os casos em `tests/content.test.ts` cobrem as APIs de produção no passo fixo. `tests/browser/content.spec.ts` monta a aplicação real com um catálogo de teste em um build temporário, seleciona a arena pelo menu e adquire a melhoria pelo touch. O build de distribuição usa apenas a entrada normal em `index.html`.
 
+Na seleção de melhorias, o painel bloqueia o menu de contexto e a seleção de texto. O teste de navegador verifica que o botão direito não escolhe outra carta e que a confirmação continua funcionando. O bloqueio fica restrito ao painel, preservando o botão direito usado na arena durante o gameplay.
+
 ### Validação do elenco
 
 O Vitest exercita as seis classes no passo fixo. A suíte passa pelos cinco objetivos de chefe, pelo disparo real de recarga perfeita, pela propagação de dano após quebrar o painel e pela primeira colisão de projéteis e investidas. A integração gera as primeiras 50 ondas, conclui 15 ondas pela sessão e compara as cadências de 30, 60 e 144 FPS.

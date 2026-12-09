@@ -98,7 +98,14 @@ export function Draft({
 }) {
   const [selected, setSelected] = useState<Choice | null>(null)
   return (
-    <section className="run-panel" aria-label="Seleção de cartas">
+    <section
+      className="run-panel draft-panel"
+      aria-label="Seleção de cartas"
+      onContextMenu={(e) => e.preventDefault()}
+      onMouseDown={(e) => {
+        if (e.button === 2) e.preventDefault()
+      }}
+    >
       <div className="run-sheet">
         <small>
           ONDA {run.wave} CONCLUÍDA
