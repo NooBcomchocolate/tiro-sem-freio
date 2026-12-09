@@ -290,6 +290,18 @@ export class Horde {
     const preferred = e.definition.reposition?.(context)
     if (preferred && this.space.canStand(e, preferred)) goal = preferred
     const d = direction(e.center, above(goal, e.height * 0.5))
+    if (e.definition.group === 'suporte' && preferred) {
+      const toAlly = direction(e.center, above(preferred, e.height * 0.5))
+      const near = planar(e.position, preferred)
+      const weight = Math.min(1, near / (0.7 * U))
+      d.x = toAlly.x * weight
+      d.z = toAlly.z * weight
+      if (!this.nav.visible(e.center, above(preferred, e.height * 0.5))) {
+        const side = vec(toAlly.z * e.orbit, 0, -toAlly.x * e.orbit)
+        d.x += side.x * 0.65
+        d.z += side.z * 0.65
+      }
+    }
     if (e.definition.group === 'ranger') {
       const slot = e.definition.slot!
       const tuning = settings.rangerMovement
@@ -446,14 +458,20 @@ export class Horde {
     e.marks = []
   }
   private move(e: Enemy, dt: number, now: number) {
-    if (e.phase === 'attack' && e.definition.group) return
-    const airborne = e.phase === 'attack'
+    const healingBeam =
+      e.phase === 'attack' &&
+      e.definition.group === 'suporte' &&
+      e.definition.slot === 0
+    if (e.phase === 'attack' && e.definition.group && !healingBeam) return
+    const airborne = e.phase === 'attack' && !healingBeam
     const walking =
       e.phase === 'move' ||
+      healingBeam ||
       (e.phase === 'recover' &&
         (e.intent === 'retreat' ||
           e.definition.group === 'mage' ||
           e.definition.group === 'ranger' ||
+          e.definition.group === 'suporte' ||
           (e.definition.group === 'melee' && e.definition.slot === 0)))
     const speed = walking
       ? e.speed *
@@ -591,6 +609,8 @@ export class Horde {
         if (e.phase === 'move' || e.phase === 'recover')
           this.updateSteering(e, player, to, context, dt)
       }
+      if (e.phase === 'attack' && e.definition.group === 'suporte' && e.definition.slot === 0)
+        this.updateSteering(e, player, to, context, dt)
       this.move(e, dt, now)
       if (e.phase === 'attack' && prior === 'attack') {
         const finish = e.attackStep?.(context, dt)

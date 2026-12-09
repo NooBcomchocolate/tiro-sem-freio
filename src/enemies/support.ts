@@ -1,6 +1,6 @@
-import { active, aim, planar, validAlly, type AttackContext } from './attacks'
+import { active, aim, direction, offset, planar, validAlly, type AttackContext } from './attacks'
 import type { Enemy } from './Enemy'
-import { above, distance } from './Navigation'
+import { above } from './Navigation'
 import { salvo } from './rangers'
 import { settings, U } from './roster'
 import { vec } from '../shared/math'
@@ -47,21 +47,59 @@ function barrier(target: Enemy, ratio: number, end: number, source: string) {
   }
 }
 export function supportPosition(c: AttackContext) {
-  const { enemy: e, horde, target } = c
-  const ally =
-    allies(c)[0] ??
-    horde
-      .visibleNeighbors(e.center, 8 * U)
-      .find((a) => validAlly(e, a, horde, 8 * U))
-  if (!ally) {
-    e.intent = 'retreat'
-    return
+  const { enemy: e, target } = c
+  const candidates = supportCandidates(c)
+  if (!candidates.length) return
+  const slot = e.definition.slot!
+  if (slot === 2 || slot === 4) {
+    const radius = slot === 2 ? e.definition.range : s.drone[3]
+    const cluster = candidates
+      .map((center) => ({
+        center,
+        members: candidates.filter(
+          (ally) => planar(center.center, ally.center) <= radius,
+        ),
+      }))
+      .sort(
+        (a, b) =>
+          b.members.length - a.members.length ||
+          planar(e.center, a.center.center) - planar(e.center, b.center.center),
+      )[0]
+    const middle = vec(
+      cluster.members.reduce((sum, ally) => sum + ally.position.x, 0) /
+        cluster.members.length,
+      cluster.center.position.y,
+      cluster.members.reduce((sum, ally) => sum + ally.position.z, 0) /
+        cluster.members.length,
+    )
+    return slot === 4
+      ? offset(middle, direction(target, middle), 1.5 * U)
+      : middle
   }
-  const d = distance(ally.position, target) || 1
-  return vec(
-    ally.position.x + ((ally.position.x - target.x) * 2 * U) / d,
-    ally.position.y,
-    ally.position.z + ((ally.position.z - target.z) * 2 * U) / d,
+  const ally =
+    slot === 0 && e.phase === 'attack' && e.targetAlly?.health
+      ? e.targetAlly
+      : candidates.sort(
+          (a, b) =>
+            a.health / a.max - b.health / b.max ||
+            planar(e.center, a.center) - planar(e.center, b.center),
+        )[0]
+  const away = direction(target, ally.center)
+  if (slot === 1) return offset(ally.position, away, -0.8 * U)
+  if (slot === 3) return offset(ally.position, vec(away.z, 0, -away.x), 1.2 * U)
+  return offset(ally.position, away, 1.35 * U)
+}
+function supportCandidates(c: AttackContext) {
+  const { enemy: e, horde, now } = c
+  return [...horde.entities.values()].filter(
+    (ally) =>
+      ally !== e &&
+      ally.health > 0 &&
+      ally.phase !== 'spawn' &&
+      !ally.owner &&
+      ally.definition.group !== 'suporte' &&
+      ally.definition.group !== 'heroi' &&
+      eligibility(e, ally, now),
   )
 }
 export function prepareSupport(c: AttackContext) {
@@ -69,6 +107,7 @@ export function prepareSupport(c: AttackContext) {
     slot = e.definition.slot!
   const ally = (e.targetAlly = allies(c)[0])
   if (!ally) {
+    if (supportCandidates(c).length) return false
     const any = horde
       .visibleNeighbors(e.center, e.definition.range)
       .some((other) => validAlly(e, other, horde, e.definition.range))
@@ -169,6 +208,7 @@ export function support(c: AttackContext) {
     }
     horde.space.teleport(e, to)
     horde.space.teleport(ally, from)
+    e.think = 0
   } else if (
     e.anchor &&
     horde.space.floorAt(e.anchor, 0.3) &&
