@@ -60,7 +60,9 @@ export class Enemy implements DamageReceiver {
   healer?: { source: string; end: number }
   slow = 1
   orbit = 1
+  orbitBlend = 1
   orbitAfter = 0
+  hopAfter = 0
   travel = 0
   actionAt = 0
   breaks = 0
@@ -142,6 +144,7 @@ export class Enemy implements DamageReceiver {
     })
     this.think = (life % 9) / 60
     this.orbit = life % 2 ? 1 : -1
+    this.orbitBlend = this.orbit
     this.sync()
   }
   get center() {

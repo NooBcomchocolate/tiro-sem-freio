@@ -248,9 +248,14 @@ export class Horde {
     player: Vec3,
     targetCenter: Vec3,
     context: AttackContext,
+    dt: number,
   ) {
     const dist = planar(e.center, targetCenter)
     const visible = this.nav.visible(e.center, targetCenter)
+    if (visible && e.definition.group === 'melee') {
+      e.detour = 0
+      e.stuck = 0
+    }
     const direct = visible && !e.detour && (e.intent === 'chase' || dist < t.directRange)
     const target = direct ? player : this.nav.waypoint(e.position, player, e.detour)
     const ahead = direction(e.center, targetCenter)
@@ -284,9 +289,16 @@ export class Horde {
       if (visible && dist <= e.definition.range - margin) e.inAttackRange = true
       else if (!visible || dist >= e.definition.range + margin) e.inAttackRange = false
       if (e.definition.slot === 4 && visible && !e.detour) {
+        if (!e.orbitAfter) e.orbitAfter = this.now + settings.chase.duelSideInterval
+        if (this.now >= e.orbitAfter && e.phase === 'move') {
+          e.orbit *= -1
+          e.orbitAfter = this.now + settings.chase.duelSideInterval
+        }
+        e.orbitBlend += Math.max(-settings.chase.duelSideResponse * dt,
+          Math.min(settings.chase.duelSideResponse * dt, e.orbit - e.orbitBlend))
         const tangent = dist <= 2.5 * U ? 0.7 : 0.35
-        d.x = ahead.x * (1 - tangent) + sideways.x * tangent
-        d.z = ahead.z * (1 - tangent) + sideways.z * tangent
+        d.x = ahead.x * (1 - tangent) + ahead.z * e.orbitBlend * tangent
+        d.z = ahead.z * (1 - tangent) - ahead.x * e.orbitBlend * tangent
       }
     }
     if (e.intent === 'hold') {
@@ -343,7 +355,10 @@ export class Horde {
     if (e.phase === 'attack' && e.definition.group) return
     const airborne = e.phase === 'attack'
     const walking =
-      e.phase === 'move' || (e.phase === 'recover' && e.intent === 'retreat')
+      e.phase === 'move' ||
+      (e.phase === 'recover' &&
+        (e.intent === 'retreat' ||
+          (e.definition.group === 'melee' && e.definition.slot === 0)))
     const speed = walking
       ? e.speed *
         (e.buffUntil > now ? settings.support.speed[0] : 1) *
@@ -372,6 +387,17 @@ export class Horde {
       e.velocity.z += dz * scale
     }
     e.velocity.y = Math.max(-t.fallLimit, e.velocity.y - t.gravity * dt)
+    if (
+      e.definition.group === 'melee' &&
+      e.definition.slot === 2 &&
+      e.phase === 'move' &&
+      now >= e.hopAfter &&
+      Math.abs(e.velocity.y) < 0.01 &&
+      Math.hypot(e.velocity.x, e.velocity.z) > e.speed * 0.3
+    ) {
+      e.velocity.y = settings.chase.hopImpulse
+      e.hopAfter = now + settings.chase.hopInterval
+    }
     const delta = vec(e.velocity.x * dt, e.velocity.y * dt, e.velocity.z * dt)
     const p = e.position
     const supported = (x: number, z: number) => {
@@ -463,7 +489,7 @@ export class Horde {
           e.think = t.decisionInterval + (e.life % 5) * t.decisionOffset
         }
         if (e.phase === 'move' || e.phase === 'recover')
-          this.updateSteering(e, player, to, context)
+          this.updateSteering(e, player, to, context, dt)
       }
       this.move(e, dt, now)
       if (e.phase === 'attack' && prior === 'attack') {
