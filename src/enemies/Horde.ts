@@ -290,6 +290,69 @@ export class Horde {
     const preferred = e.definition.reposition?.(context)
     if (preferred && this.space.canStand(e, preferred)) goal = preferred
     const d = direction(e.center, above(goal, e.height * 0.5))
+    if (e.definition.group === 'heroi' && e.encounter) {
+      const slot = e.definition.slot!
+      const h = settings.hero
+      if (!e.orbitAfter) e.orbitAfter = this.now + h.sideInterval
+      if (this.now >= e.orbitAfter && e.phase === 'move') {
+        e.orbit *= -1
+        e.orbitAfter = this.now + h.sideInterval
+      }
+      e.orbitBlend += Math.max(-h.sideResponse * dt,
+        Math.min(h.sideResponse * dt, e.orbit - e.orbitBlend))
+      const lateral = vec(ahead.z * e.orbitBlend, 0, -ahead.x * e.orbitBlend)
+      const radius = h.preferredDistance[slot] * U
+      const radial = Math.max(-1, Math.min(1, (dist - radius) / U))
+      d.x = ahead.x * radial + lateral.x * h.orbitWeight[slot]
+      d.z = ahead.z * radial + lateral.z * h.orbitWeight[slot]
+      if (slot === 1 && e.encounter.state === 'armored') {
+        const minions = [...e.encounter.links]
+          .map((id) => this.entities.get(id))
+          .filter((ally): ally is Enemy => !!ally && ally.health > 0)
+        if (minions.length) {
+          const center = vec(
+            minions.reduce((sum, ally) => sum + ally.position.x, 0) / minions.length,
+            e.position.y,
+            minions.reduce((sum, ally) => sum + ally.position.z, 0) / minions.length,
+          )
+          const safe = offset(center, direction(player, center), 1.7 * U)
+          const toward = direction(e.position, safe)
+          d.x = toward.x + lateral.x * 0.25
+          d.z = toward.z + lateral.z * 0.25
+        }
+      }
+      if (slot === 2 && e.encounter.state === 'armored') {
+        const pillars = [...this.objects.values()]
+          .filter((obj) => obj.owner === e.id && obj.kind === 'pillar' && !obj.used)
+        const pillar = pillars.sort((a, b) =>
+          planar(a.at, player) - planar(b.at, player))[0]
+        if (pillar) {
+          const alignment = offset(player, direction(pillar.at, player), 3 * U)
+          const toward = direction(e.position, alignment)
+          d.x = toward.x
+          d.z = toward.z
+        } else {
+          d.x = ahead.x
+          d.z = ahead.z
+        }
+      }
+      if ((slot === 3 || slot === 4) && e.encounter.state === 'armored') {
+        const focus = e.encounter.focus
+        if (focus) {
+          const safe = offset(focus, direction(player, focus),
+            slot === 4 ? 1.8 * U : 1.2 * U)
+          const toward = direction(e.position, safe)
+          const weight = slot === 4 && e.encounter.fuseActive ? 1 : 0.6
+          d.x = toward.x * weight + lateral.x * (1 - weight)
+          d.z = toward.z * weight + lateral.z * (1 - weight)
+        }
+      }
+      if (!visible) {
+        const route = direction(e.position, target)
+        d.x = route.x + lateral.x * 0.4
+        d.z = route.z + lateral.z * 0.4
+      }
+    }
     if (e.definition.group === 'suporte' && preferred) {
       const toAlly = direction(e.center, above(preferred, e.height * 0.5))
       const near = planar(e.position, preferred)
@@ -491,21 +554,26 @@ export class Horde {
       e.phase === 'attack' &&
       e.definition.group === 'suporte' &&
       e.definition.slot === 0
-    if (e.phase === 'attack' && e.definition.group && !healingBeam) return
-    const airborne = e.phase === 'attack' && !healingBeam
+    const conducting =
+      e.phase === 'attack' && e.definition.group === 'heroi' && e.definition.slot === 4
+    if (e.phase === 'attack' && e.definition.group && !healingBeam && !conducting) return
+    const airborne = e.phase === 'attack' && !healingBeam && !conducting
     const walking =
       e.phase === 'move' ||
       healingBeam ||
+      conducting ||
       (e.phase === 'recover' &&
         (e.intent === 'retreat' ||
           e.definition.group === 'mage' ||
           e.definition.group === 'ranger' ||
           e.definition.group === 'suporte' ||
+          (e.definition.group === 'heroi' && e.definition.slot === 4) ||
           (e.definition.group === 'melee' && e.definition.slot === 0)))
     const speed = walking
       ? e.speed *
         (e.buffUntil > now ? settings.support.speed[0] : 1) *
         e.slow *
+        (conducting ? settings.hero.sequenceSpeed : 1) *
         (e.definition.group === 'melee' && e.inAttackRange
           ? settings.chase.attackSpeed
           : e.definition.group === 'mage' && e.phase === 'recover'
@@ -642,7 +710,9 @@ export class Horde {
         if (e.phase === 'move' || e.phase === 'recover')
           this.updateSteering(e, player, to, context, dt)
       }
-      if (e.phase === 'attack' && e.definition.group === 'suporte' && e.definition.slot === 0)
+      if (e.phase === 'attack' &&
+        ((e.definition.group === 'suporte' && e.definition.slot === 0) ||
+         (e.definition.group === 'heroi' && e.definition.slot === 4)))
         this.updateSteering(e, player, to, context, dt)
       this.move(e, dt, now)
       if (e.phase === 'attack' && prior === 'attack') {

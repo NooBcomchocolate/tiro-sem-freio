@@ -91,6 +91,23 @@ export class Encounter {
   get links() {
     return this.slot === 1 ? this.ids : []
   }
+  get focus(): Vec3 | undefined {
+    if (this.slot === 3) {
+      const anchors = [...this.ids]
+      return this.horde.objects.get(anchors[this.alternating % anchors.length])?.at
+    }
+    if (this.slot === 4) {
+      if (this.fuse) return this.horde.objects.get(this.fuse)?.at
+      if (this.points.length) return vec(
+        this.points.reduce((sum, point) => sum + point.x, 0) / this.points.length,
+        this.points[0].y,
+        this.points.reduce((sum, point) => sum + point.z, 0) / this.points.length,
+      )
+    }
+  }
+  get fuseActive() {
+    return this.slot === 4 && !!this.fuse
+  }
   sealLive(id: string) {
     return this.state === 'armored' && !this.seals.has(id)
   }
