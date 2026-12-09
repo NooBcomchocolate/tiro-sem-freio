@@ -1,7 +1,7 @@
 import type { MovementTuning } from '../../config/game'
 import { EventBus } from '../../core/events'
 import type { MovementInput } from '../../input/InputManager'
-import { capHorizontal, horizontal, vec } from '../../shared/math'
+import { horizontal, vec } from '../../shared/math'
 import type { Contacts, PadImpulse, WallContact } from './contracts'
 import { integrateMomentum } from './momentum'
 import { DashCharges, hopBoost, redirect } from './Mobility'
@@ -14,6 +14,16 @@ export class PlayerMovementController {
   private landedAgo = Infinity
   private lastWall: WallContact | null = null
   private jumpedThisTick = false
+  private capSpeed() {
+    const v = this.velocity
+    const speed = Math.hypot(v.x, v.y, v.z)
+    if (speed > this.config.max) {
+      const scale = this.config.max / speed
+      v.x *= scale
+      v.y *= scale
+      v.z *= scale
+    }
+  }
   constructor(
     readonly config: MovementTuning,
     private events: EventBus,
@@ -39,7 +49,7 @@ export class PlayerMovementController {
     v.x = v.x * pad.carry + pad.impulse.x
     v.z = v.z * pad.carry + pad.impulse.z
     v.y = pad.impulse.y
-    capHorizontal(v, this.config.max)
+    this.capSpeed()
     this.airJumps = this.config.jumps - 1
     this.jumpIntent = 0
     this.slide(false)
@@ -54,6 +64,7 @@ export class PlayerMovementController {
     }
     if (kind === 'hop') hopBoost(v, input.x, input.z, c)
     v.y = c.jump
+    this.capSpeed()
     this.jumpIntent = 0
     this.landedAgo = Infinity
     this.jumpedThisTick = true
@@ -119,10 +130,13 @@ export class PlayerMovementController {
     if (!contact.grounded || v.y > 0)
       v.y = Math.max(-c.maxFall, v.y - c.gravity * dt)
     else v.y = -c.gravity * dt
-    capHorizontal(v, c.max)
+    this.capSpeed()
   }
   afterMove(prior: Contacts, next: Contacts, input: MovementInput) {
-    if (!next.grounded || this.jumpedThisTick) return
+    if (!next.grounded || this.jumpedThisTick) {
+      this.capSpeed()
+      return
+    }
     if (!prior.grounded) {
       const speed = Math.max(0, -this.velocity.y)
       if (this.sliding) {
@@ -132,7 +146,7 @@ export class PlayerMovementController {
         if (into < 0) {
           v.x -= n.x * into
           v.z -= n.z * into
-          capHorizontal(v, this.config.max)
+          this.capSpeed()
         }
       }
       this.airJumps = this.config.jumps - 1
@@ -142,5 +156,6 @@ export class PlayerMovementController {
       if (this.jumpIntent > 0) this.resolveJump(next, input)
     }
     if (!this.jumpedThisTick) this.velocity.y = 0
+    this.capSpeed()
   }
 }
