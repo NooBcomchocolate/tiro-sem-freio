@@ -5,6 +5,7 @@ export interface Sound {
   to: number
   duration: number
   volume?: number
+  priority?: number
   wave?: OscillatorType
   noise?: number
 }
@@ -12,7 +13,7 @@ export interface Sound {
 export class AudioManager {
   private context: AudioContext | null = null
   private noise: AudioBuffer | null = null
-  private voices = new Set<AudioScheduledSourceNode>()
+  private voices = new Map<AudioScheduledSourceNode, number>()
 
   constructor(
     private volume: () => number,
@@ -38,6 +39,8 @@ export class AudioManager {
     const audio = this.context
     const volume = this.volume()
     if (!audio || volume <= 0 || audio.state !== 'running') return
+    const priority = sound.priority ?? 1
+    if (!this.reserve(priority)) return
     const now = audio.currentTime
     const gain = audio.createGain()
     gain.gain.setValueAtTime(0.0001, now)
@@ -53,7 +56,7 @@ export class AudioManager {
     osc.frequency.setValueAtTime(sound.from, now)
     osc.frequency.exponentialRampToValueAtTime(sound.to, now + sound.duration)
     osc.connect(gain)
-    this.start(osc, now, sound.duration, () => gain.disconnect())
+    this.start(osc, now, sound.duration, priority, () => gain.disconnect())
 
     if (!sound.noise || this.voices.size >= combatConfig.feedback.maxVoices)
       return
@@ -78,27 +81,35 @@ export class AudioManager {
     envelope.gain.setValueAtTime(volume * (sound.volume ?? 0.15), now)
     envelope.gain.exponentialRampToValueAtTime(0.0001, now + duration)
     burst.connect(filter).connect(envelope).connect(audio.destination)
-    this.start(burst, now, duration, () => {
+    this.start(burst, now, duration, Math.max(0, priority - 1), () => {
       filter.disconnect()
       envelope.disconnect()
     })
   }
 
+  private reserve(priority: number) {
+    if (this.voices.size < combatConfig.feedback.maxVoices) return true
+    let candidate: AudioScheduledSourceNode | undefined
+    let lowest = Infinity
+    for (const [voice, active] of this.voices) {
+      if (active >= lowest) continue
+      lowest = active
+      candidate = voice
+    }
+    if (!candidate || lowest > priority) return false
+    this.voices.delete(candidate)
+    candidate.stop()
+    candidate.disconnect()
+    return true
+  }
   private start(
     node: AudioScheduledSourceNode,
     now: number,
     duration: number,
+    priority: number,
     release: () => void,
   ) {
-    if (this.voices.size >= combatConfig.feedback.maxVoices) {
-      const oldest = this.voices.values().next().value
-      if (oldest) {
-        this.voices.delete(oldest)
-        oldest.stop()
-        oldest.disconnect()
-      }
-    }
-    this.voices.add(node)
+    this.voices.set(node, priority)
     node.onended = () => {
       node.disconnect()
       release()
@@ -109,7 +120,7 @@ export class AudioManager {
   }
 
   reset() {
-    for (const node of this.voices) {
+    for (const node of this.voices.keys()) {
       node.stop()
       node.disconnect()
     }

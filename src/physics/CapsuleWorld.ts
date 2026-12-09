@@ -53,6 +53,10 @@ export class CapsuleWorld {
         )
       this.colliders.set(c.handle, b.id)
     }
+    for (const def of arena.colliders ?? []) {
+      const collider = this.world.createCollider(def.create())
+      this.colliders.set(collider.handle, def.id)
+    }
     this.body = this.world.createRigidBody(
       R.RigidBodyDesc.kinematicPositionBased(),
     )
@@ -64,6 +68,9 @@ export class CapsuleWorld {
     this.motor.setMinSlopeSlideAngle(radians(p.slope + 2))
     this.motor.enableSnapToGround(p.snap)
     this.teleport(arena.spawn)
+  }
+  surfaceId(handle: number) {
+    return this.colliders.get(handle)
   }
   get playerCollider() {
     return this.collider

@@ -6,7 +6,7 @@ async function settings(page: Page) {
 async function menu(page: Page) {
   await page.goto('/')
   await expect(
-    page.getByRole('button', { name: 'Jogar', exact: true }),
+    page.getByRole('button', { name: 'Treinamento', exact: true }),
   ).toBeEnabled()
 }
 test('preferências e tela cheia pelo menu, arena e reinício sem loops duplicados', async ({
@@ -41,14 +41,14 @@ test('preferências e tela cheia pelo menu, arena e reinício sem loops duplicad
   await dialog.getByRole('button', { name: 'Concluir' }).click()
   await page.reload()
   await expect(
-    page.getByRole('button', { name: 'Jogar', exact: true }),
+    page.getByRole('button', { name: 'Treinamento', exact: true }),
   ).toBeEnabled()
   dialog = await settings(page)
   await expect(dialog.getByLabel('Qualidade gráfica')).toHaveValue('Baixa')
   await expect(dialog.getByLabel('Depuração')).toBeChecked()
   await page.keyboard.press('Escape')
   await expect(dialog).toHaveCount(0)
-  await page.getByRole('button', { name: 'Jogar', exact: true }).click()
+  await page.getByRole('button', { name: 'Treinamento', exact: true }).click()
   await expect
     .poll(() => page.evaluate(() => document.pointerLockElement?.tagName))
     .toBe('CANVAS')
@@ -83,7 +83,7 @@ test('preferências e tela cheia pelo menu, arena e reinício sem loops duplicad
   await page.keyboard.press('Escape')
   await page.getByRole('button', { name: 'Menu principal' }).click()
   await expect(
-    page.getByRole('button', { name: 'Jogar', exact: true }),
+    page.getByRole('button', { name: 'Treinamento', exact: true }),
   ).toBeVisible()
   expect(
     await page.evaluate(() => Reflect.get(window, 'maxPendingFrames')),
@@ -104,7 +104,7 @@ test('permissões negadas mantêm o jogo utilizável e ocultar a aba pausa', asy
   await expect(page.getByRole('status')).toContainText(
     'Tela cheia indisponível',
   )
-  await page.getByRole('button', { name: 'Jogar', exact: true }).click()
+  await page.getByRole('button', { name: 'Treinamento', exact: true }).click()
   await expect(page.getByRole('status')).toContainText('arraste para olhar')
   await page.keyboard.down('w')
   await expect

@@ -72,7 +72,10 @@ export class DamageResolver {
 
   apply(action: DamageAction, request: DamageRequest): DamageResult | null {
     const { target, context, region } = request
-    if (target.health <= 0 || !action.claim(context.source, target.id))
+    if (
+      target.health <= 0 ||
+      !action.claim(context.source, target.id + '@' + target.life)
+    )
       return null
     const base = applyModifiers(request.base, context, request.offense)
     const kinetic = 1 + (request.kinetic ?? 0)
@@ -87,7 +90,7 @@ export class DamageResolver {
     const beforeDefense = base * kinetic * perfect * regionFactor * penetration
     const finalDamage = Math.max(
       0,
-      applyModifiers(beforeDefense, context, target.defense),
+      applyModifiers(beforeDefense, { ...context, region }, target.defense),
     )
     if (!Number.isFinite(finalDamage)) return null
     const applied = Math.min(finalDamage, target.health)

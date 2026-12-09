@@ -3,7 +3,7 @@ import { advance, installArenaClock } from './arenaClock'
 
 const ammo = (page: Page) => page.locator('[aria-label="Munição atual"]')
 const play = (page: Page) =>
-  page.getByRole('button', { name: 'Jogar', exact: true })
+  page.getByRole('button', { name: 'Treinamento', exact: true })
 const reload = (page: Page) =>
   page.getByRole('progressbar', { name: 'Recarga ativa' })
 

@@ -5,12 +5,12 @@
 | 01 · Fundação e movimentação       | Implementada | Pátio Solar jogável, mecânicas de movimentação, pausa e reinício, HUD, preferências e diagnóstico. Session, PlayerInputSource, Contacts, GameEvents, Arena e MovementTuning sustentam as extensões. |
 | 02 · Combate e game feel           | Implementada | Sniper hitscan, recarga ativa, dano cinético, penetração, Trickshots, alvos de treino e efeitos de combate. Consulte [COMBAT](COMBAT.md) e [GAME_FEEL](GAME_FEEL.md).                               |
 | 02.1 · Refinamento                 | Implementada | Slide aéreo, direção do bunny hop, estabilidade sob rampas e penalidade proporcional de recarga. Consulte [MOVEMENT](MOVEMENT.md) e [COMBAT](COMBAT.md).                                            |
-| 03 · Hordas e progressão roguelike | Pendente     | Adicionar inimigos, ondas e construção de builds. Integrar novos estados da partida e modificadores de atributos pelos contratos existentes.                                                        |
+| 03 · Hordas e progressão roguelike | Implementada | Sobrevivência com hordas, cartas e arenas modulares. Consulte [CONTENT](CONTENT.md) para autoria e testes.                                                        |
 | 04 · Polimento e publicação        | Pendente     | Balancear com playtest em hardware real, comparar navegadores e perfis gráficos, revisar acessibilidade e preparar a distribuição definitiva.                                                       |
 
 ## Infraestrutura mobile
 
-A fundação inclui suporte touch para as mecânicas de movimento, HUD responsivo, layout persistente e qualidade adaptativa. A etapa 2 está integrada ao touch. Disparo, ADS e recarga ativa usam o buffer de ações e os controles configuráveis. Na etapa 3, use os snapshots e os estados responsáveis por pausa e menus para incorporar HUD de ondas, sobrevivência, cartas e resultados. A etapa 4 inclui validação em Chrome Android e Safari iOS físicos, desempenho em GPUs móveis e ergonomia em sessões prolongadas. Consulte [MOBILE](MOBILE.md) para os contratos e a cobertura atuais.
+A fundação inclui suporte touch para as mecânicas de movimento, HUD responsivo, layout persistente e qualidade adaptativa. A etapa 2 está integrada ao touch. Disparo, ADS e recarga ativa usam o buffer de ações e os controles configuráveis. A etapa 3 usa snapshots da run para apresentar ondas, sobrevivência, cartas e resultados. A etapa 4 inclui validação em Chrome Android e Safari iOS físicos, desempenho em GPUs móveis e ergonomia em sessões prolongadas. Consulte [MOBILE](MOBILE.md) para os contratos e a cobertura atuais.
 
 ## Verificação da fundação
 

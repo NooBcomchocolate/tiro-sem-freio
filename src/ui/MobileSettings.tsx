@@ -95,7 +95,7 @@ export function LayoutEditor({
           width: `min(100%, ${(55 * width) / height}dvh)`,
         }}
       >
-        <span className="layout-hud">PÁTIO SOLAR · 0,0 m/s</span>
+        <span className="layout-hud">ARENA · 0,0 m/s</span>
         <span className="layout-pause" aria-hidden="true">
           Ⅱ
         </span>

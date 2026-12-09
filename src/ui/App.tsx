@@ -1,9 +1,11 @@
+import { arenas, resolveArena } from '../world/arenas/catalog'
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { GameEngine } from '../core/engine/GameEngine'
 import { initialSnapshot } from '../core/engine/GameSnapshot'
 import { Brand, Icon, type Glyph } from './Icons'
 import { Settings } from './Settings'
 import { Controls } from './Controls'
+import { BuildList, Draft, Results } from './RunPanels'
 import { Hud } from './Hud'
 import { TouchControls } from './TouchControls'
 const idleSubscribe = () => () => {}
@@ -47,15 +49,22 @@ function App() {
     savedVolume = useRef(0.55)
   const [engine, setEngine] = useState<GameEngine | null>(null),
     [settings, setSettings] = useState(false),
+    [seed, setSeed] = useState(''),
+    [showBuild, setShowBuild] = useState(false),
     [full, setFull] = useState(false),
     [loadFailed, setLoadFailed] = useState(false)
+  const [arenaId, setArenaId] = useState(arenas.keys().next().value)
   useEffect(() => {
     let alive = true
     let engine: GameEngine | undefined
     void import('../core/engine/GameEngine')
       .then(({ GameEngine }) => {
         if (!alive) return
-        engine = new GameEngine(root.current!, canvas.current!)
+        engine = new GameEngine(
+          root.current!,
+          canvas.current!,
+          resolveArena(arenaId),
+        )
         setEngine(engine)
         void engine.init()
       })
@@ -69,7 +78,7 @@ function App() {
       engine?.dispose()
       document.removeEventListener('fullscreenchange', change)
     }
-  }, [])
+  }, [arenaId])
   const s = useSyncExternalStore(
     engine?.subscribe ?? idleSubscribe,
     engine?.getSnapshot ?? (loadFailed ? failed : initial),
@@ -95,7 +104,10 @@ function App() {
         lastPointer.current = e.pointerType
       }}
     >
-      <canvas ref={canvas} aria-label="Arena 3D Pátio Solar" />
+      <canvas
+        ref={canvas}
+        aria-label={'Arena 3D ' + (engine?.arena.name ?? '')}
+      />
       {rotate ? (
         <section className="rotate-screen" aria-label="Orientação da tela">
           <Icon name="expand" size={25} />
@@ -108,10 +120,36 @@ function App() {
             {paused ? 'Menu principal' : 'Voltar'}
           </button>
         </section>
+      ) : s.state === 'DRAFT' && s.run ? (
+        <Draft
+          run={s.run}
+          disabled={s.restoring}
+          choose={(id, e) => engine?.choose(id, pointer(e))}
+        />
+      ) : s.state === 'GAME_OVER' && s.run ? (
+        <Results
+          run={s.run}
+          disabled={s.restoring}
+          restart={(e) => engine?.restart(pointer(e))}
+          menu={() => engine?.menu()}
+        />
+      ) : paused && showBuild && s.run ? (
+        <section className="run-panel">
+          <div className="run-sheet">
+            <h2>Build atual</h2>
+            <BuildList run={s.run} />
+            <button
+              className="secondary run-action"
+              onClick={() => setShowBuild(false)}
+            >
+              Voltar à pausa
+            </button>
+          </div>
+        </section>
       ) : playing ? (
         <Hud s={s} pause={() => engine?.pause()} />
       ) : (
-        <div className={'shell' + (paused ? ' paused' : '')}>
+        <div className={'shell' + (paused ? ' paused' : ' menu-home')}>
           <div className="scrim" />
           <div className="grain" />
           <header>
@@ -177,6 +215,11 @@ function App() {
                   <MenuButton icon="sliders" onClick={() => setSettings(true)}>
                     Configurações
                   </MenuButton>
+                  {s.run && (
+                    <MenuButton icon="keys" onClick={() => setShowBuild(true)}>
+                      Build atual
+                    </MenuButton>
+                  )}
                   <MenuButton icon="back" onClick={() => engine?.menu()}>
                     Menu principal
                   </MenuButton>
@@ -185,7 +228,23 @@ function App() {
             ) : (
               <>
                 <div className="eyebrow">
-                  <i /> Laboratório de combate
+                  <i /> {engine?.arena.name} · Sobrevivência
+                  {arenas.size > 1 && (
+                    <select
+                      aria-label="Arena"
+                      value={arenaId}
+                      onChange={(e) => {
+                        setEngine(null)
+                        setArenaId(e.target.value)
+                      }}
+                    >
+                      {[...arenas].map(([id, arena]) => (
+                        <option key={id} value={id}>
+                          {arena.name}
+                        </option>
+                      ))}
+                    </select>
+                  )}
                 </div>
                 <h1>
                   TIRO SEM
@@ -193,21 +252,39 @@ function App() {
                   <em>FREIO</em>
                 </h1>
                 <p className="intro">
-                  Domine o impulso, alinhe seus disparos e
-                  <br className="wide" /> acerte a recarga em movimento.
+                  Sobreviva à horda. Escolha uma carta a cada onda.
                 </p>
-                <div className="menu-actions">
+                <div className="menu-actions mode-actions">
                   <button
                     className="primary menu-button"
                     disabled={s.state !== 'MENU' || s.restoring}
-                    onClick={(e) => engine?.play(pointer(e))}
+                    onClick={(e) => engine?.play(pointer(e), 'survival', seed)}
                   >
                     <Icon name="play" size={23} />
                     <span>
-                      {s.state === 'INITIALIZING' ? 'Carregando' : 'Jogar'}
+                      {s.state === 'INITIALIZING'
+                        ? 'Carregando'
+                        : 'Sobrevivência'}
                     </span>
                     <Icon name="arrow" size={22} />
                   </button>
+                  <MenuButton
+                    icon="play"
+                    disabled={s.state !== 'MENU' || s.restoring}
+                    onClick={(e) => engine?.play(pointer(e), 'training')}
+                  >
+                    Treinamento
+                  </MenuButton>
+                  <label className="seed-field">
+                    Seed{' '}
+                    <input
+                      aria-label="Seed da run"
+                      maxLength={80}
+                      placeholder="Aleatória"
+                      value={seed}
+                      onChange={(e) => setSeed(e.target.value)}
+                    />
+                  </label>
                   <MenuButton icon="sliders" onClick={() => setSettings(true)}>
                     Configurações
                   </MenuButton>
@@ -221,7 +298,7 @@ function App() {
             </div>
             <div>
               <small>ARENA 01</small>
-              <b>PÁTIO SOLAR</b>
+              <b>{s.arenaName.toUpperCase()}</b>
             </div>
           </div>
           <Controls />

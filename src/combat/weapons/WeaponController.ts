@@ -22,7 +22,7 @@ export class WeaponController {
   private aimedAt: number | null = null
   aimBlend = 0
   private previousBlend = 0
-  readonly modifiers: readonly WeaponModifier[]
+  modifiers: readonly WeaponModifier[]
 
   constructor(
     private base: WeaponDefinition,
@@ -34,6 +34,12 @@ export class WeaponController {
     this.ammo = this.capacity = this.definition.capacity
   }
 
+  setModifiers(modifiers: readonly WeaponModifier[]) {
+    this.modifiers = orderWeaponModifiers(modifiers)
+  }
+  refund(amount: number) {
+    this.ammo = Math.min(this.capacity, this.ammo + amount)
+  }
   private tune() {
     if (this.modifiers.length === 0) return this.base
     return this.modifiers.reduce(

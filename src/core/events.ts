@@ -14,6 +14,15 @@ interface ReloadEvent extends WeaponEvent {
 }
 
 export interface GameEvents {
+  ENEMY_SOUND: {
+    group: import('../enemies/roster').EnemyClass
+    slot: number
+    cue: 'warn' | 'strike' | 'pulse' | 'break' | 'expose' | 'ricochet'
+    index: number
+  }
+  PLAYER_HURT: { hp: number; amount: number }
+  WAVE_CLEARED: { wave: number; boss: boolean }
+  RUN_ENDED: { seed: string; wave: number; kills: number; elapsed: number }
   WEAPON_FIRED: ShotTrace
   WEAPON_DRY_FIRE: WeaponEvent & { ammo: number }
   ADS_STARTED: WeaponEvent

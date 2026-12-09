@@ -1,3 +1,4 @@
+import { RunHud } from './RunPanels'
 import { CombatHud } from './CombatHud'
 import type { Snapshot } from '../core/engine/GameSnapshot'
 import { Icon } from './Icons'
@@ -6,7 +7,7 @@ export function Hud({ s, pause }: { s: Snapshot; pause: () => void }) {
   return (
     <div className="hud">
       <div className="hud-location">
-        <Icon name="pin" size={17} /> PÁTIO SOLAR
+        <Icon name="pin" size={17} /> {s.arenaName.toUpperCase()}
       </div>
       <button
         className="hud-pause icon-btn"
@@ -17,6 +18,7 @@ export function Hud({ s, pause }: { s: Snapshot; pause: () => void }) {
         <Icon name="pause" />
       </button>
       {s.combat && <CombatHud combat={s.combat} mobile={s.mobile} />}
+      {s.run && <RunHud run={s.run} pulse={s.prefs.combatPulse} />}
       <div className="ability">{s.ability}</div>
       <div className="telemetry">
         <strong>{s.speed.toFixed(1)}</strong>
@@ -44,7 +46,7 @@ export function Hud({ s, pause }: { s: Snapshot; pause: () => void }) {
           <pre>
             {[
               d.fps + ' FPS   ' + d.frame.toFixed(2) + ' ms',
-              'Física  ' + d.physics.toFixed(2) + ' ms',
+              'Simulação  ' + d.physics.toFixed(2) + ' ms',
               'Pos.    ' + d.position,
               ...(s.mobile
                 ? ['Visão   ' + d.direction, 'Perfil  ' + d.renderProfile]
