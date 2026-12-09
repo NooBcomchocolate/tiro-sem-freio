@@ -572,6 +572,11 @@ export const settings = {
     wave: [rad(105), 2.6 * U, 0.35] as const,
   },
   hero: {
+    preferredDistance: [4.8, 4, 2.5, 4.5, 4.5] as const,
+    orbitWeight: [0.85, 0.3, 0.15, 0.8, 0.5] as const,
+    sideInterval: 2.8,
+    sideResponse: 2.2,
+    sequenceSpeed: 0.4,
     expose: [4.5, 5.5, 5, 4.8, 6],
     reset: [0.8, 1, 0.95, 0.85, 1.1],
     seals: 0.23 * U,
