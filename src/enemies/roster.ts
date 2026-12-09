@@ -555,6 +555,10 @@ export const settings = {
   },
   tank: {
     turn: rad(110),
+    acceleration: [7, 8, 10, 8, 6.5] as const,
+    braking: [6, 7, 8, 7, 5.5] as const,
+    wallLookahead: 1.25 * U,
+    flankWeight: 0.38,
     chest: 0.45,
     sector: rad(90),
     swingReach: 0.7 * U,

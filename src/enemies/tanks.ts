@@ -87,26 +87,17 @@ export function tankDefense(e: Enemy): DamageModifier[] {
 
 export function tankPosition(c: AttackContext) {
   const { enemy: e, horde, target } = c
-  if (e.definition.slot !== 1 && e.definition.slot !== 4) return
+  if (e.definition.slot !== 1) return
   const allies = horde
-    .visibleNeighbors(e.center, 5 * U)
-    .filter((a) => a !== e && !a.owner)
-  const ally =
-    e.definition.slot === 1
-      ? allies[0]
-      : allies
-          .map((a) => ({
-            a,
-            n: allies.filter((b) => planar(a.center, b.center) < 3 * U).length,
-          }))
-          .sort((a, b) => b.n - a.n || a.a.life - b.a.life)[0]?.a
+    .visibleNeighbors(e.center, 7 * U)
+    .filter((a) => a !== e && !a.owner && a.definition.group !== 'tank')
+  const ally = allies.sort(
+    (a, b) => a.health / a.max - b.health / b.max ||
+      planar(e.center, a.center) - planar(e.center, b.center),
+  )[0]
   if (!ally) return
   const at = offset(ally.position, direction(ally.position, target), 1.6 * U)
-  if (planar(e.position, at) < 0.35 * U) {
-    e.intent = 'hold'
-    return e.position
-  }
-  return at
+  return planar(e.position, at) < 0.35 * U ? e.position : at
 }
 
 export function prepareTank(c: AttackContext) {
