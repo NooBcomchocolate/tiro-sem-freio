@@ -213,52 +213,6 @@ export class Horde {
   ) {
     const decision = decide(e, dist, visible)
     e.intent = decision.intent
-    const target = this.nav.waypoint(e.position, player, e.detour)
-    const direct = visible && dist < t.directRange && !e.detour
-    const ahead = direction(e.position, player)
-    const sideways = vec(ahead.z * e.orbit, 0, -ahead.x * e.orbit)
-    let goal =
-      e.intent === 'retreat' && !e.detour
-        ? offset(e.position, ahead, -1.4)
-        : e.intent === 'orbit' && !e.detour
-          ? offset(e.position, sideways, 1.4)
-          : direct
-            ? player
-            : target
-    if (
-      !e.detour &&
-      (e.intent === 'orbit' || e.intent === 'retreat') &&
-      !this.space.canStand(e, goal)
-    ) {
-      if (this.now >= e.orbitAfter) {
-        e.orbit *= -1
-        e.orbitAfter = this.now + 0.45
-      }
-      goal = offset(e.position, sideways, -1.4)
-      if (!this.space.canStand(e, goal))
-        goal = this.nav.retreat(e.position, player)
-    }
-    const preferred = e.definition.reposition?.(context)
-    if (preferred && this.space.canStand(e, preferred)) goal = preferred
-    const d = direction(e.position, goal)
-    if (e.intent === 'hold') {
-      d.x = 0
-      d.z = 0
-    }
-    for (const other of this.nearby(e.center, t.separation)) {
-      if (other === e) continue
-      const x = e.position.x - other.position.x,
-        z = e.position.z - other.position.z,
-        r = Math.hypot(x, z)
-      if (r < 0.001) {
-        d.x += e.life < other.life ? -0.5 : 0.5
-      } else if (r < t.separation) {
-        const weight = (t.separation - r) / r
-        d.x += x * weight
-        d.z += z * weight
-      }
-    }
-    e.steering = unitXZ(d.x, d.z)
     if (
       e.phase !== 'move' ||
       !decision.attack ||
@@ -288,6 +242,78 @@ export class Horde {
     if (e.definition.largeWarning) this.marks.add(e)
     if (e.timer > 0) this.signal(e, 'warn')
     else this.attack(context)
+  }
+  private updateSteering(
+    e: Enemy,
+    player: Vec3,
+    targetCenter: Vec3,
+    context: AttackContext,
+  ) {
+    const dist = planar(e.center, targetCenter)
+    const visible = this.nav.visible(e.center, targetCenter)
+    const direct = visible && !e.detour && (e.intent === 'chase' || dist < t.directRange)
+    const target = direct ? player : this.nav.waypoint(e.position, player, e.detour)
+    const ahead = direction(e.center, targetCenter)
+    const sideways = vec(ahead.z * e.orbit, 0, -ahead.x * e.orbit)
+    let goal =
+      e.intent === 'retreat' && !e.detour
+        ? offset(e.position, ahead, -1.4)
+        : e.intent === 'orbit' && !e.detour
+          ? offset(e.position, sideways, 1.4)
+          : direct
+            ? player
+            : target
+    if (
+      !e.detour &&
+      (e.intent === 'orbit' || e.intent === 'retreat') &&
+      !this.space.canStand(e, goal)
+    ) {
+      if (this.now >= e.orbitAfter) {
+        e.orbit *= -1
+        e.orbitAfter = this.now + 0.45
+      }
+      goal = offset(e.position, sideways, -1.4)
+      if (!this.space.canStand(e, goal))
+        goal = this.nav.retreat(e.position, player)
+    }
+    const preferred = e.definition.reposition?.(context)
+    if (preferred && this.space.canStand(e, preferred)) goal = preferred
+    const d = direction(e.center, above(goal, e.height * 0.5))
+    if (e.definition.group === 'melee') {
+      const margin = settings.chase.margin
+      if (visible && dist <= e.definition.range - margin) e.inAttackRange = true
+      else if (!visible || dist >= e.definition.range + margin) e.inAttackRange = false
+      if (e.definition.slot === 4 && visible && !e.detour) {
+        const tangent = dist <= 2.5 * U ? 0.7 : 0.35
+        d.x = ahead.x * (1 - tangent) + sideways.x * tangent
+        d.z = ahead.z * (1 - tangent) + sideways.z * tangent
+      }
+    }
+    if (e.intent === 'hold') {
+      d.x = 0
+      d.z = 0
+    }
+    let separateX = 0, separateZ = 0
+    for (const other of this.nearby(e.center, t.separation)) {
+      if (other === e) continue
+      const x = e.position.x - other.position.x,
+        z = e.position.z - other.position.z,
+        r = Math.hypot(x, z)
+      if (r < 0.001) {
+        separateX += e.life < other.life ? -1 : 1
+      } else if (r < t.separation) {
+        const weight = (t.separation - r) / r
+        separateX += x * weight
+        separateZ += z * weight
+      }
+    }
+    const separationLength = Math.hypot(separateX, separateZ)
+    if (separationLength > 0) {
+      const strength = Math.min(settings.chase.separationWeight, separationLength)
+      d.x += (separateX / separationLength) * strength
+      d.z += (separateZ / separationLength) * strength
+    }
+    e.steering = unitXZ(d.x, d.z)
   }
   private attack(context: AttackContext) {
     const e = context.enemy
@@ -319,17 +345,28 @@ export class Horde {
     const walking =
       e.phase === 'move' || (e.phase === 'recover' && e.intent === 'retreat')
     const speed = walking
-      ? e.speed * (e.buffUntil > now ? settings.support.speed[0] : 1) * e.slow
+      ? e.speed *
+        (e.buffUntil > now ? settings.support.speed[0] : 1) *
+        e.slow *
+        (e.definition.group === 'melee' && e.inAttackRange
+          ? settings.chase.attackSpeed
+          : 1)
       : 0
     if (!airborne) {
       const dx = e.steering.x * speed - e.velocity.x
       const dz = e.steering.z * speed - e.velocity.z
+      const acceleration =
+        e.definition.group === 'melee' && e.definition.slot === 1
+          ? dx * e.velocity.x + dz * e.velocity.z < 0
+            ? settings.chase.heavyBraking
+            : settings.chase.heavyAcceleration
+          : settings.chase.acceleration
       const scale =
         e.phase === 'windup'
           ? 1
           : Math.min(
               1,
-              (settings.chase.acceleration * dt) / (Math.hypot(dx, dz) || 1),
+              (acceleration * dt) / (Math.hypot(dx, dz) || 1),
             )
       e.velocity.x += dx * scale
       e.velocity.z += dz * scale
@@ -337,12 +374,13 @@ export class Horde {
     e.velocity.y = Math.max(-t.fallLimit, e.velocity.y - t.gravity * dt)
     const delta = vec(e.velocity.x * dt, e.velocity.y * dt, e.velocity.z * dt)
     const p = e.position
-    this.floor.origin = vec(p.x + delta.x, p.y + 0.5, p.z + delta.z)
-    if (
-      (delta.x || delta.z) &&
-      !this.physics.world.castRay(this.floor, t.floorProbe, true, scenery)
-    ) {
-      delta.x = delta.z = 0
+    const supported = (x: number, z: number) => {
+      this.floor.origin = vec(p.x + x, p.y + 0.5, p.z + z)
+      return !!this.physics.world.castRay(this.floor, t.floorProbe, true, scenery)
+    }
+    if ((delta.x || delta.z) && !supported(delta.x, delta.z)) {
+      if (!supported(delta.x, 0)) delta.x = 0
+      if (!supported(0, delta.z)) delta.z = 0
     }
     this.motor.computeColliderMovement(e.hull, delta, scenery)
     const moved = this.motor.computedMovement()
@@ -424,6 +462,8 @@ export class Horde {
           this.steer(e, player, dist, this.nav.visible(e.center, to), context)
           e.think = t.decisionInterval + (e.life % 5) * t.decisionOffset
         }
+        if (e.phase === 'move' || e.phase === 'recover')
+          this.updateSteering(e, player, to, context)
       }
       this.move(e, dt, now)
       if (e.phase === 'attack' && prior === 'attack') {

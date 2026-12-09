@@ -494,6 +494,10 @@ export const settings = {
   chase: {
     turn: rad(480),
     acceleration: 26,
+    heavyAcceleration: 12,
+    heavyBraking: 9,
+    attackSpeed: 0.35,
+    separationWeight: 0.32,
     orbitTurn: rad(65),
     margin: 0.15 * U,
   },

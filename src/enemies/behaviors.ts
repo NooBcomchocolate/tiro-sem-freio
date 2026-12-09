@@ -72,7 +72,7 @@ export const canonicalBehavior: Behavior = (e, distance, visible) => {
   const attack =
     (visible || withoutSight) && distance <= range && distance >= minimum
   return {
-    intent,
+    intent: group === 'melee' && slot !== 4 ? 'chase' : intent,
     attack: attack || group === 'suporte' ? 'primary' : undefined,
   }
 }

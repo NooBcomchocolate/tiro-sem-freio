@@ -36,6 +36,7 @@ export class Enemy implements DamageReceiver {
   aimPoint = vec()
   velocity = vec()
   steering = vec()
+  inAttackRange = false
   intent: Intent = 'chase'
   attack: Attack = 'melee'
   attackStep?: AttackStep
