@@ -28,8 +28,8 @@ export const gameConfig = {
     wallReach: 0.68,
   },
   movement: {
-    base: 10,
-    max: 35,
+    base: 5,
+    max: 20,
     gravity: 24,
     jump: 9,
     groundAccel: 46,
